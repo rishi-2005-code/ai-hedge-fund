@@ -23,55 +23,64 @@ class PerformanceMetricsCalculator:
         import pandas as pd
         import numpy as np
 
+        result: PerformanceMetrics = {
+            "sharpe_ratio": None, "sortino_ratio": None,
+            "max_drawdown": None, "max_drawdown_date": None,
+        }
         if not values:
-            return {"sharpe_ratio": None, "sortino_ratio": None, "max_drawdown": None}
+            return result
 
         df = pd.DataFrame(values)
-        if df.empty or "Portfolio Value" not in df:
-            return {"sharpe_ratio": None, "sortino_ratio": None, "max_drawdown": None}
+        if not {"Date", "Portfolio Value"}.issubset(df.columns):
+            return result
 
-        df = df.set_index("Date")
-        df["Daily Return"] = df["Portfolio Value"].pct_change()
-        clean_returns = df["Daily Return"].dropna()
-        if len(clean_returns) < 2:
-            return {"sharpe_ratio": None, "sortino_ratio": None, "max_drawdown": None}
+        # Do not forward-fill missing prices or silently bridge an invalid
+        # observation: this would manufacture returns and understate risk.
+        equity = pd.to_numeric(df["Portfolio Value"], errors="coerce").astype(float)
+        if len(equity) < 2 or not np.isfinite(equity).all():
+            return result
 
-        daily_rf = self.annual_rf_rate / self.annual_trading_days
-        excess = clean_returns - daily_rf
+        # Drawdown is meaningful with two observations, including a complete
+        # loss. Return-based ratios require a strictly positive equity base.
+        peaks = equity.cummax()
+        if equity.iloc[0] > 0:
+            drawdown = equity / peaks - 1.0
+            minimum = float(drawdown.min())
+            if np.isfinite(minimum):
+                result["max_drawdown"] = minimum * 100.0
+                if minimum < 0:
+                    date = pd.to_datetime(df.loc[drawdown.idxmin(), "Date"], errors="coerce")
+                    if pd.notna(date):
+                        result["max_drawdown_date"] = date.strftime("%Y-%m-%d")
+
+        if (equity <= 0).any() or self.annual_trading_days <= 0:
+            return result
+
+        returns = equity.pct_change(fill_method=None).iloc[1:]
+        if len(returns) < 2 or not np.isfinite(returns).all():
+            return result
+
+        excess = returns - self.annual_rf_rate / self.annual_trading_days
         mean_excess = excess.mean()
         std_excess = excess.std()
+        annualizer = np.sqrt(self.annual_trading_days)
 
-        if std_excess > 1e-12:
-            sharpe = float(np.sqrt(self.annual_trading_days) * (mean_excess / std_excess))
-        else:
-            sharpe = 0.0
+        if np.isfinite(mean_excess) and np.isfinite(std_excess):
+            sharpe = float(annualizer * mean_excess / std_excess) if std_excess > 1e-12 else 0.0
+            if np.isfinite(sharpe):
+                result["sharpe_ratio"] = sharpe
 
-        # Target downside deviation: sqrt(mean(min(excess, 0)^2)) over all periods
-        downside_diff = np.minimum(excess, 0)
-        downside_dev = float(np.sqrt(np.mean(downside_diff**2)))
-        if downside_dev > 1e-12:
-            sortino = float(np.sqrt(self.annual_trading_days) * (mean_excess / downside_dev))
-        else:
-            sortino = float("inf") if mean_excess > 0 else 0.0
+        # Downside deviation uses all periods, not the sample standard
+        # deviation of only negative returns (which fails for one loss).
+        downside_dev = float(np.sqrt(np.mean(np.minimum(excess, 0.0)**2)))
+        if np.isfinite(mean_excess) and np.isfinite(downside_dev):
+            if downside_dev > 1e-12:
+                sortino = float(annualizer * mean_excess / downside_dev)
+                if np.isfinite(sortino):
+                    result["sortino_ratio"] = sortino
+            elif mean_excess <= 0:
+                result["sortino_ratio"] = 0.0
+            # Positive return without measurable downside has an undefined
+            # ratio. None serializes as JSON null rather than Infinity.
 
-        rolling_max = df["Portfolio Value"].cummax()
-        drawdown = (df["Portfolio Value"] - rolling_max) / rolling_max
-        if len(drawdown) > 0:
-            min_dd = float(drawdown.min())
-            max_drawdown = float(min_dd * 100.0)
-            if min_dd < 0:
-                max_drawdown_date = drawdown.idxmin().strftime("%Y-%m-%d")
-            else:
-                max_drawdown_date = None
-        else:
-            max_drawdown = 0.0
-            max_drawdown_date = None
-
-        return {
-            "sharpe_ratio": sharpe,
-            "sortino_ratio": sortino,
-            "max_drawdown": max_drawdown,
-            "max_drawdown_date": max_drawdown_date,
-        }
-
-
+        return result

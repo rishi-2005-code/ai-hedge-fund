@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta
 from dateutil.relativedelta import relativedelta
 import pandas as pd
-import numpy as np
+from src.backtesting.metrics import PerformanceMetricsCalculator
 from typing import Callable, Dict, List, Optional, Any
 import asyncio
 
@@ -236,51 +236,8 @@ class BacktestService:
             get_company_news(ticker, self.end_date, start_date=self.start_date, limit=1000, api_key=api_key)
 
     def _update_performance_metrics(self, performance_metrics: Dict[str, Any]):
-        """Update performance metrics using daily returns."""
-        values_df = pd.DataFrame(self.portfolio_values).set_index("Date")
-        values_df["Daily Return"] = values_df["Portfolio Value"].pct_change()
-        clean_returns = values_df["Daily Return"].dropna()
-
-        if len(clean_returns) < 2:
-            return
-
-        daily_risk_free_rate = 0.0434 / 252
-        excess_returns = clean_returns - daily_risk_free_rate
-        mean_excess_return = excess_returns.mean()
-        std_excess_return = excess_returns.std()
-
-        # Sharpe ratio
-        if std_excess_return > 1e-12:
-            performance_metrics["sharpe_ratio"] = np.sqrt(252) * (mean_excess_return / std_excess_return)
-        else:
-            performance_metrics["sharpe_ratio"] = 0.0
-
-        # Sortino ratio
-        negative_returns = excess_returns[excess_returns < 0]
-        if len(negative_returns) > 0:
-            downside_std = negative_returns.std()
-            if downside_std > 1e-12:
-                performance_metrics["sortino_ratio"] = np.sqrt(252) * (mean_excess_return / downside_std)
-            else:
-                performance_metrics["sortino_ratio"] = None if mean_excess_return > 0 else 0
-        else:
-            performance_metrics["sortino_ratio"] = None if mean_excess_return > 0 else 0
-
-        # Maximum drawdown
-        rolling_max = values_df["Portfolio Value"].cummax()
-        drawdown = (values_df["Portfolio Value"] - rolling_max) / rolling_max
-
-        if len(drawdown) > 0:
-            min_drawdown = drawdown.min()
-            performance_metrics["max_drawdown"] = min_drawdown * 100
-
-            if min_drawdown < 0:
-                performance_metrics["max_drawdown_date"] = drawdown.idxmin().strftime("%Y-%m-%d")
-            else:
-                performance_metrics["max_drawdown_date"] = None
-        else:
-            performance_metrics["max_drawdown"] = 0.0
-            performance_metrics["max_drawdown_date"] = None
+        """Use the same risk calculations as the CLI backtester."""
+        PerformanceMetricsCalculator().update_metrics(performance_metrics, self.portfolio_values)
 
     async def run_backtest_async(self, progress_callback: Optional[Callable] = None) -> Dict[str, Any]:
         """
@@ -292,9 +249,9 @@ class BacktestService:
 
         dates = pd.date_range(self.start_date, self.end_date, freq="B")
         performance_metrics = {
-            "sharpe_ratio": 0.0,
-            "sortino_ratio": 0.0,
-            "max_drawdown": 0.0,
+            "sharpe_ratio": None,
+            "sortino_ratio": None,
+            "max_drawdown": None,
             "long_short_ratio": 0.0,
             "gross_exposure": 0.0,
             "net_exposure": 0.0,
