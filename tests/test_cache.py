@@ -50,6 +50,15 @@ class TestMergeData:
         assert result[0] == {"id": 1, "value": "a"}
         assert result[1] == {"id": 2, "value": "b"}
 
+    def test_deduplicates_within_first_and_subsequent_batches(self):
+        cache = Cache()
+        first = [{"time":"2024-01-01","close":100},{"time":"2024-01-01","close":200}]
+        cache.set_prices("AAPL", first)
+        first[0]["close"] = 999
+        first.append({"time":"2024-01-03","close":300})
+        cache.set_prices("AAPL",[{"time":"2024-01-02","close":110},{"time":"2024-01-02","close":999}])
+        assert cache.get_prices("AAPL") == [{"time":"2024-01-01","close":100},{"time":"2024-01-02","close":110}]
+
     def test_does_not_mutate_existing_list(self):
         cache = Cache()
         existing = [{"id": 1}]

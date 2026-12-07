@@ -10,15 +10,20 @@ class Cache:
 
     def _merge_data(self, existing: list[dict] | None, new_data: list[dict], key_field: str) -> list[dict]:
         """Merge existing and new data, avoiding duplicates based on a key field."""
-        if not existing:
-            return new_data
-
-        # Create a set of existing keys for O(1) lookup
-        existing_keys = {item[key_field] for item in existing}
-
-        # Only add items that don't exist yet
-        merged = existing.copy()
-        merged.extend([item for item in new_data if item[key_field] not in existing_keys])
+        # First occurrence wins, including duplicates within a single batch.
+        # Keep the cached list independent of the caller's input list.
+        merged = []
+        seen = set()
+        for item in (existing or []):
+            key = item[key_field]
+            if key not in seen:
+                merged.append(dict(item))
+                seen.add(key)
+        for item in new_data:
+            key = item[key_field]
+            if key not in seen:
+                merged.append(dict(item))
+                seen.add(key)
         return merged
 
     def get_prices(self, ticker: str) -> list[dict[str, any]] | None:
