@@ -6,6 +6,7 @@ import requests
 import time
 
 logger = logging.getLogger(__name__)
+REQUEST_TIMEOUT = (5, 30)  # connect and read seconds
 
 from src.data.cache import get_cache
 from src.data.models import (
@@ -45,9 +46,9 @@ def _make_api_request(url: str, headers: dict, method: str = "GET", json_data: d
     """
     for attempt in range(max_retries + 1):  # +1 for initial attempt
         if method.upper() == "POST":
-            response = requests.post(url, headers=headers, json=json_data)
+            response = requests.post(url, headers=headers, json=json_data, timeout=REQUEST_TIMEOUT)
         else:
-            response = requests.get(url, headers=headers)
+            response = requests.get(url, headers=headers, timeout=REQUEST_TIMEOUT)
         
         if response.status_code == 429 and attempt < max_retries:
             # Linear backoff: 60s, 90s, 120s, 150s...
