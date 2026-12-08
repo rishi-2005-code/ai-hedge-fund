@@ -16,3 +16,14 @@ def test_invalid_endpoints(monkeypatch,prices):
 
 def test_duplicate_date(monkeypatch):
     assert calculate(monkeypatch,pd.DataFrame({"time":["2024-01-01"]*2,"close":[100,120]})) is None
+
+def test_outside_requested_window_is_ignored(monkeypatch):
+    df=pd.DataFrame({"time":["2023-12-31","2024-01-01","2024-01-03T15:00:00","2024-01-04"],"close":[1,100,120,999]})
+    # ISO timestamps can differ in precision; use a DatetimeIndex for this fixture.
+    df.index=pd.to_datetime(df.pop("time"),format="mixed",utc=True)
+    assert calculate(monkeypatch,df)==pytest.approx(20)
+
+def test_missing_window_and_reversed_dates(monkeypatch):
+    df=pd.DataFrame({"time":["2023-01-01","2023-01-02"],"close":[100,120]})
+    assert calculate(monkeypatch,df) is None
+    assert BenchmarkCalculator().get_return_pct("TEST","2024-01-03","2024-01-01") is None

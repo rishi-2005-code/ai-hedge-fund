@@ -13,6 +13,12 @@ class BenchmarkCalculator:
         Return is (last_close / first_close - 1) * 100, or None if unavailable.
         """
         try:
+            start = pd.to_datetime(start_date, errors="coerce", utc=True)
+            end = pd.to_datetime(end_date, errors="coerce", utc=True)
+            if pd.isna(start) or pd.isna(end) or start > end:
+                return None
+            # Date-only inputs include the entire end day.
+            end_exclusive = end.normalize() + pd.Timedelta(days=1)
             df = get_price_data(ticker, start_date, end_date)
             if df.empty or "close" not in df or len(df) < 2:
                 return None
@@ -20,11 +26,15 @@ class BenchmarkCalculator:
                 dates = pd.to_datetime(df["time"], errors="coerce", utc=True)
                 if dates.isna().any() or dates.duplicated().any():
                     return None
-                df = df.assign(_benchmark_date=dates).sort_values("_benchmark_date")
+                df = df.assign(_benchmark_date=dates)
+                df = df[(df["_benchmark_date"] >= start) & (df["_benchmark_date"] < end_exclusive)].sort_values("_benchmark_date")
             elif isinstance(df.index, pd.DatetimeIndex):
                 if df.index.hasnans or df.index.has_duplicates:
                     return None
-                df = df.sort_index()
+                dates = pd.to_datetime(df.index, utc=True)
+                df = df[(dates >= start) & (dates < end_exclusive)].sort_index()
+            if len(df) < 2:
+                return None
             first = float(df.iloc[0]["close"])
             last = float(df.iloc[-1]["close"])
             if not (math.isfinite(first) and math.isfinite(last) and first > 0 and last > 0):
