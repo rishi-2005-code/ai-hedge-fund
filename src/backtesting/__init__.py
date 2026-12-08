@@ -23,9 +23,7 @@ from .portfolio import Portfolio
 from .trader import TradeExecutor
 from .metrics import PerformanceMetricsCalculator
 from .controller import AgentController
-from .engine import BacktestEngine
 from .valuation import calculate_portfolio_value, compute_exposures
-from .output import OutputBuilder
 
 __all__ = [
     # Types
@@ -52,3 +50,19 @@ __all__ = [
 ]
 
 
+
+def __getattr__(name):
+    """Load display/agent dependencies only when their public classes are used."""
+    if name == "BacktestEngine":
+        from .engine import BacktestEngine
+        globals()[name] = BacktestEngine
+        return BacktestEngine
+    if name == "OutputBuilder":
+        from .output import OutputBuilder
+        globals()[name] = OutputBuilder
+        return OutputBuilder
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

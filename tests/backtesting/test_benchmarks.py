@@ -27,3 +27,18 @@ def test_missing_window_and_reversed_dates(monkeypatch):
     df=pd.DataFrame({"time":["2023-01-01","2023-01-02"],"close":[100,120]})
     assert calculate(monkeypatch,df) is None
     assert BenchmarkCalculator().get_return_pct("TEST","2024-01-03","2024-01-01") is None
+
+def test_lightweight_import_does_not_load_agent_or_display_modules():
+    import subprocess
+    import sys
+    script = """import sys
+from src.backtesting import Portfolio
+from src.backtesting.benchmarks import BenchmarkCalculator
+import src.backtesting as package
+assert 'BacktestEngine' in dir(package)
+assert 'OutputBuilder' in dir(package)
+assert 'src.backtesting.engine' not in sys.modules
+assert 'src.backtesting.output' not in sys.modules
+assert 'src.utils.display' not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", script], check=True, timeout=15)
