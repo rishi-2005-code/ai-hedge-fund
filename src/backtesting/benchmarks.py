@@ -23,7 +23,7 @@ class BenchmarkCalculator:
             if df.empty or "close" not in df or len(df) < 2:
                 return None
             if "time" in df.columns:
-                dates = pd.to_datetime(df["time"], errors="coerce", utc=True)
+                dates = pd.to_datetime(df["time"], errors="coerce", utc=True, format="mixed")
                 if dates.isna().any() or dates.duplicated().any():
                     return None
                 df = df.assign(_benchmark_date=dates)
@@ -35,8 +35,11 @@ class BenchmarkCalculator:
                 df = df[(dates >= start) & (dates < end_exclusive)].sort_index()
             if len(df) < 2:
                 return None
-            first = float(df.iloc[0]["close"])
-            last = float(df.iloc[-1]["close"])
+            closes = pd.to_numeric(df["close"], errors="coerce")
+            if not all(math.isfinite(float(p)) and p > 0 for p in closes):
+                return None
+            first = float(closes.iloc[0])
+            last = float(closes.iloc[-1])
             if not (math.isfinite(first) and math.isfinite(last) and first > 0 and last > 0):
                 return None
             result = (last / first - 1.0) * 100.0

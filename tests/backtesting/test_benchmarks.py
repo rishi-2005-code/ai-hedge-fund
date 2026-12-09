@@ -42,3 +42,12 @@ assert 'src.backtesting.output' not in sys.modules
 assert 'src.utils.display' not in sys.modules
 """
     subprocess.run([sys.executable, "-c", script], check=True, timeout=15)
+
+def test_mixed_timestamp_precision(monkeypatch):
+    df=pd.DataFrame({"time":["2024-01-01","2024-01-02T15:00:00Z","2024-01-03"],"close":[100,110,120]})
+    assert calculate(monkeypatch,df)==pytest.approx(20)
+
+@pytest.mark.parametrize("bad",[0,-1,float("inf"),float("nan"),"bad"])
+def test_invalid_intermediate_price(monkeypatch,bad):
+    df=pd.DataFrame({"time":["2024-01-01","2024-01-02","2024-01-03"],"close":[100,bad,120]})
+    assert calculate(monkeypatch,df) is None
