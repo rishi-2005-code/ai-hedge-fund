@@ -165,3 +165,23 @@ class TestCompanyNewsCache:
         result = cache.get_company_news("AAPL")
         assert len(result) == 2
         assert result[0]["title"] == "Earnings Beat"  # original preserved
+
+def test_cache_read_isolation_and_nested_payloads():
+    from src.data.cache import Cache
+    cache=Cache()
+    records=[{"time":"2024-01-01","close":100,"extra":{"values":[1]}}]
+    cache.set_prices("TEST",records)
+    records[0]["extra"]["values"].append(2)
+    returned=cache.get_prices("TEST")
+    returned[0]["close"]=0
+    returned[0]["extra"]["values"].append(3)
+    returned.clear()
+    assert cache.get_prices("TEST")==[{"time":"2024-01-01","close":100,"extra":{"values":[1]}}]
+
+def test_concurrent_cache_updates_keep_distinct_records():
+    from concurrent.futures import ThreadPoolExecutor
+    from src.data.cache import Cache
+    cache=Cache()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(lambda i: cache.set_prices("TEST",[{"time":str(i),"close":i}]),range(40)))
+    assert len(cache.get_prices("TEST"))==40
