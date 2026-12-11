@@ -67,7 +67,7 @@ def test_cli_forwards_requested_universe_benchmark_and_filters(monkeypatch, caps
     cli.main()
     study.assert_called_once_with(["IBM", "AMD"], context.__enter__.return_value,
                                   market_ticker="QQQ", earnings_limit=24,
-                                  rng_seed=7, require_eps_surprise=False)
+                                  rng_seed=7, require_eps_surprise=False, as_of=None)
     assert "0 earnings events" in capsys.readouterr().out
 
 
@@ -81,3 +81,22 @@ def test_pre_2023_filings_use_one_benchmark_request_covering_the_whole_sample():
     assert [c for c in client.price_calls if c[0] == "QQQ"] == [
         ("QQQ", (first_day - timedelta(days=400)).isoformat(), (last_day + timedelta(days=35)).isoformat())]
     assert client.filing_calls == ["A", "B"]
+
+
+def test_as_of_excludes_later_filings_and_prices_even_if_provider_ignores_range():
+    bars = prices()
+    day = date.fromisoformat(bars[265].time)
+    later = date.fromisoformat(bars[280].time)
+
+    class UnfilteredPrices(StudyData):
+        def get_prices(self, ticker, start_date, end_date):
+            super().get_prices(ticker, start_date, end_date)
+            return self.prices[ticker]
+
+    client = UnfilteredPrices({"TEST": [filing(day), filing(later)]}, {"TEST": bars, "SPY": bars})
+    result = compute_car(["TEST"], client, as_of=day)
+    event, = result.events
+    assert event.event_date == day.isoformat()
+    assert len(event.daily_ar) == 1
+    assert event.car_0_1 is None
+    assert all(end == day.isoformat() for _, _, end in client.price_calls)

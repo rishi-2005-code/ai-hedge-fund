@@ -72,6 +72,7 @@ def compute_car(
     n_bootstrap: int = 10_000,
     rng_seed: int | None = None,
     require_eps_surprise: bool = False,
+    as_of: date | None = None,
 ) -> EventStudyResult:
     """Compute CARs for earnings events across multiple tickers.
 
@@ -83,7 +84,8 @@ def compute_car(
     Args:
         tickers:              List of stock ticker symbols.
         data_client:            Data provider (any DataClient; FDClient in production).
-        earnings_limit:       Max earnings periods to fetch per ticker.
+        earnings_limit:       Recent earnings periods fetched per ticker before filtering.
+        as_of:                Last observable filing and closing-price date (default today).
         market_ticker:        Market benchmark ticker (default "SPY").
         n_bootstrap:          Number of bootstrap resamples for CIs.
         rng_seed:             Seed for bootstrap reproducibility (None = random).
@@ -92,11 +94,16 @@ def compute_car(
     Returns:
         EventStudyResult with per-event CARs, aggregate stats, and skipped tickers.
     """
-    cutoff = date.today()
+    cutoff = as_of if as_of is not None else date.today()
+    if cutoff > date.today():
+        raise ValueError("as_of cannot be in the future")
+    if type(earnings_limit) is not int or earnings_limit <= 0:
+        raise ValueError("earnings_limit must be a positive integer")
     filings = {}
     windows = {}
     for ticker in tickers:
         records = _filter_retrospective(data_client.get_earnings_history(ticker, limit=earnings_limit))
+        records = [r for r in records if _parse_date(r.filing_date) <= cutoff]
         if require_eps_surprise:
             records = [r for r in records if r.quarterly and r.quarterly.eps_surprise in {"BEAT", "MISS", "MEET"}]
         if records:
@@ -116,7 +123,7 @@ def compute_car(
     if not market_prices:
         logger.warning("No prices returned for benchmark %s", market_ticker)
         return EventStudyResult(skipped_tickers=list(tickers))
-    market_closes = {p.time[:10]: p.close for p in market_prices}
+    market_closes = {p.time[:10]: p.close for p in market_prices if first <= p.time[:10] <= last}
 
     all_events: list[EventCAR] = []
     skipped: list[str] = []
@@ -160,7 +167,7 @@ def _compute_ticker_events(
 
     # Step 4: Build aligned return series.
     # Only use dates where BOTH stock and SPY have closing prices.
-    stock_closes = {p.time[:10]: p.close for p in stock_prices}
+    stock_closes = {p.time[:10]: p.close for p in stock_prices if price_start <= p.time[:10] <= price_end}
     trading_days = sorted(set(stock_closes) & set(spy_closes))
     if len(trading_days) < _MIN_ESTIMATION_DAYS + _MAX_EVENT_WINDOW:
         return []

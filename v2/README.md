@@ -59,6 +59,14 @@ trade frequency. It is unavailable for a single trade or identical returns.
 Annualized return uses the time from the first entry to the final exit and
 is unavailable for negative ending equity or an unrepresentable result.
 
+## Earnings event studies
+
+Run `python -m v2.event_study AAPL MSFT --benchmark SPY --as-of 2024-06-28`
+to measure cumulative abnormal returns using filings and prices available
+through that date. The provider returns its most recent filings before the
+local cutoff is applied. Increase `--earnings-limit` when studying older
+periods. Missing future observations leave longer windows unavailable.
+
 ## Architecture
 
 ```
