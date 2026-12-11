@@ -91,6 +91,22 @@ class TestBootstrapCI:
         assert ci.lower < cars.mean() < ci.upper
         assert ci.confidence == 0.95
 
+    def test_multibatch_resampling_matches_seeded_scalar_reference(self):
+        cars = np.linspace(-0.13, 0.23, 257)
+        rng = np.random.default_rng(23)
+        means = [rng.choice(cars, size=len(cars)).mean() for _ in range(1200)]
+        expected = np.percentile(means, [5, 95])
+        ci = bootstrap_ci(cars, n_bootstrap=1200, confidence=0.90, rng_seed=23)
+        np.testing.assert_allclose([ci.lower, ci.upper], expected)
+
+    @pytest.mark.parametrize(("cars", "options"), [
+        ([], {}), ([float("nan")], {}), ([[1, 2]], {}), ([1], {"n_bootstrap": 0}),
+        ([1], {"confidence": 1}), ([1], {"confidence": float("nan")}),
+    ])
+    def test_invalid_bootstrap_request(self, cars, options):
+        with pytest.raises(ValueError):
+            bootstrap_ci(np.array(cars), **options)
+
     def test_deterministic_with_seed(self):
         cars = np.array([0.01, 0.02, 0.03, 0.04])
         ci1 = bootstrap_ci(cars, rng_seed=123)

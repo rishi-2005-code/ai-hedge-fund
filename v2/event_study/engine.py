@@ -95,6 +95,8 @@ def compute_car(
     Returns:
         EventStudyResult with per-event CARs, aggregate stats, and skipped tickers.
     """
+    if type(n_bootstrap) is not int or n_bootstrap <= 0:
+        raise ValueError("n_bootstrap must be a positive integer")
     cutoff = as_of if as_of is not None else date.today()
     if cutoff > date.today():
         raise ValueError("as_of cannot be in the future")

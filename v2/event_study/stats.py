@@ -103,11 +103,23 @@ def bootstrap_ci(
 
     rng_seed makes results reproducible for testing.
     """
+    cars = np.asarray(cars, dtype=float)
+    if cars.ndim != 1 or cars.size == 0 or not np.all(np.isfinite(cars)):
+        raise ValueError("cars must be a nonempty vector of finite returns")
+    if type(n_bootstrap) is not int or n_bootstrap <= 0:
+        raise ValueError("n_bootstrap must be a positive integer")
+    if not 0 < confidence < 1:
+        raise ValueError("confidence must be strictly between 0 and 1")
+
     rng = np.random.default_rng(rng_seed)
     n = len(cars)
-    boot_means = np.array([
-        rng.choice(cars, size=n, replace=True).mean() for _ in range(n_bootstrap)
-    ])
+    # Bound the number of sampled values per batch (or one full resample).
+    batch_size = max(1, 131_072 // n)
+    boot_means = np.empty(n_bootstrap)
+    for start in range(0, n_bootstrap, batch_size):
+        stop = min(start + batch_size, n_bootstrap)
+        samples = rng.choice(cars, size=(stop - start, n), replace=True)
+        boot_means[start:stop] = samples.mean(axis=1)
     lower_pct = (1 - confidence) / 2 * 100   # 2.5 for 95% CI
     upper_pct = (1 + confidence) / 2 * 100   # 97.5 for 95% CI
     lower, upper = np.percentile(boot_means, [lower_pct, upper_pct])
