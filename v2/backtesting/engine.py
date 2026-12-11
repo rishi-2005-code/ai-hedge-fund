@@ -154,8 +154,7 @@ class BacktestEngine:
                     ticker, direction, d, all_days[exit_idx],
                     price_map, holding_days, signal.reasoning, dict(signal.metadata),
                 )
-                if trade is not None:
-                    trades.append(trade)
+                trades.append(trade)
                 armed = False
                 # Skip ahead past the holding period — no overlapping positions
                 i = grid.index(all_days[exit_idx]) if all_days[exit_idx] in grid else len(grid)
@@ -182,12 +181,14 @@ class BacktestEngine:
         holding_days: int,
         reasoning: str | None,
         metadata: dict,
-    ) -> Trade | None:
+    ) -> Trade:
         """Fill a position at entry/exit closes with equal-dollar sizing."""
-        entry_price = price_map.get(entry_date)
-        exit_price = price_map.get(exit_date)
-        if entry_price is None or exit_price is None or entry_price <= 0:
-            return None
+        for day in (entry_date, exit_date):
+            close = price_map[day]
+            if not math.isfinite(close) or close <= 0:
+                raise ValueError(f"Invalid closing price for {ticker} on {day}: {close}")
+        entry_price = price_map[entry_date]
+        exit_price = price_map[exit_date]
 
         shares = self._per_trade / entry_price
 

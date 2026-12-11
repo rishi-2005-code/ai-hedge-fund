@@ -236,3 +236,15 @@ def test_invalid_run_fails_before_requesting_data(kwargs):
     with pytest.raises(ValueError):
         BacktestEngine().run_alpha(FixedAlpha(), ["TEST"], client, **(dates | kwargs))
     client.get_prices.assert_not_called()
+
+
+@pytest.mark.parametrize("offset", [0, 2], ids=["entry", "exit"])
+@pytest.mark.parametrize("bad_close", [0.0, -2.0, float("nan"), float("inf")])
+def test_unusable_fill_prices_identify_ticker_and_session(offset, bad_close):
+    prices = _make_prices(100.0, 6)
+    prices[offset].close = bad_close
+    with pytest.raises(ValueError, match=f"TEST on {prices[offset].time}"):
+        BacktestEngine().run_alpha(
+            FixedAlpha(), ["TEST"], MockFDClient(prices), prices[0].time, prices[0].time,
+            holding_days=2,
+        )
