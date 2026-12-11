@@ -100,3 +100,16 @@ def test_as_of_excludes_later_filings_and_prices_even_if_provider_ignores_range(
     assert len(event.daily_ar) == 1
     assert event.car_0_1 is None
     assert all(end == day.isoformat() for _, _, end in client.price_calls)
+
+
+@pytest.mark.parametrize("accession", ["accession-1", None])
+def test_repeated_symbols_and_filings_do_not_reweight_the_sample(accession):
+    bars = prices()
+    day = date.fromisoformat(bars[270].time)
+    original = filing(day, accession_number=accession)
+    other = original.model_copy(update={"source_type": "10-Q", "accession_number": "accession-2"})
+    client = StudyData({"TEST": [original, original.model_copy(), other]}, {"TEST": bars, "SPY": bars})
+    result = compute_car([" test ", "TEST"], client)
+    assert [e.source_type for e in result.events] == ["8-K", "10-Q"]
+    assert client.filing_calls == ["TEST"]
+    assert [a.n_events for a in result.aggregates] == [1, 1]

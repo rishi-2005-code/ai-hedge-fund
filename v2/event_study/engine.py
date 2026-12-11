@@ -99,6 +99,9 @@ def compute_car(
         raise ValueError("as_of cannot be in the future")
     if type(earnings_limit) is not int or earnings_limit <= 0:
         raise ValueError("earnings_limit must be a positive integer")
+    tickers = list(dict.fromkeys(symbol.strip().upper() for symbol in tickers))
+    if "" in tickers:
+        raise ValueError("ticker symbols must be nonempty")
     filings = {}
     windows = {}
     for ticker in tickers:
@@ -107,7 +110,13 @@ def compute_car(
         if require_eps_surprise:
             records = [r for r in records if r.quarterly and r.quarterly.eps_surprise in {"BEAT", "MISS", "MEET"}]
         if records:
-            filings[ticker] = records
+            # A filing can report more than one period. Without an accession ID,
+            # only collapse rows whose complete contents match.
+            unique = {}
+            for record in records:
+                key = (record.report_period, record.accession_number or record.model_dump_json())
+                unique.setdefault(key, record)
+            filings[ticker] = list(unique.values())
             days = [_parse_date(r.filing_date) for r in records]
             windows[ticker] = (
                 (min(days) - timedelta(days=400)).isoformat(),
