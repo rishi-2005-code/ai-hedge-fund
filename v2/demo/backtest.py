@@ -227,7 +227,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m v2.demo.backtest")
     parser.add_argument("--refresh", action="store_true",
                         help="rebuild the data cache from the API")
+    parser.add_argument("--fee-bps", type=float, default=0.0,
+                        help="fee on each entry and exit, in basis points (default: 0)")
     args = parser.parse_args()
+    engine = BacktestEngine(capital=CAPITAL, per_trade=PER_TRADE, fee_bps=args.fee_bps)
 
     console = Console()
     curve_width = min(console.width - 8, 90)
@@ -237,7 +240,6 @@ def main() -> None:
         _load_data(live, refresh=args.refresh)
 
         # Phase B — run the engine off the warm cache, then replay
-        engine = BacktestEngine(capital=CAPITAL, per_trade=PER_TRADE)
         model = PEADModel(earnings_limit=EARNINGS_LIMIT)
         with FDClient() as raw:
             fd = CachedDataClient(raw)

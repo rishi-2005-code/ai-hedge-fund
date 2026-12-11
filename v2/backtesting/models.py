@@ -18,7 +18,8 @@ class Trade(BaseModel):
     entry_price: float
     exit_price: float
     shares: float
-    pnl: float                        # dollar profit/loss
+    fees: float = 0.0                 # fees paid on both fills, in dollars
+    pnl: float                        # dollar profit/loss after fees
     return_pct: float                 # percentage return (signed)
     holding_days: int                 # trading days held
     reasoning: str | None = None      # why the alpha model opened this (from the Signal)

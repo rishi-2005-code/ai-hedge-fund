@@ -292,3 +292,24 @@ def test_realized_equity_nets_simultaneous_exits_and_uses_the_last_exit_for_the_
         assert curve == [1000, 990, 1030]
         assert metrics.max_drawdown_pct == 0.01
         assert metrics.annualized_return_pct == pytest.approx(expected_annualized, abs=1e-6)
+
+
+@pytest.mark.parametrize(("signal", "net_pnl"), [(1, 97.90), (-1, -102.10)])
+def test_round_trip_fees_use_each_fills_notional(signal, net_pnl):
+    prices = _make_prices(100, 3, daily_change=0)
+    prices[2].close = 110
+    result = BacktestEngine(capital=10_000, per_trade=1000, fee_bps=10).run_alpha(
+        FixedAlpha(signal), ["TEST"], MockFDClient(prices), prices[0].time, prices[0].time,
+        holding_days=1,
+    )
+    trade, = result.trades
+    assert trade.fees == 2.10
+    assert trade.pnl == net_pnl
+    assert trade.return_pct == pytest.approx(net_pnl / 1000)
+    assert result.equity_curve[-1] == pytest.approx(10_000 + net_pnl)
+
+
+@pytest.mark.parametrize("fee", [-1, float("nan"), float("inf")])
+def test_invalid_fee_rate(fee):
+    with pytest.raises(ValueError, match="fee_bps"):
+        BacktestEngine(fee_bps=fee)

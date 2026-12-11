@@ -50,6 +50,10 @@ records its signal, entry, and exit dates so each fill can be traced. The equity
 curve starts at initial capital and adds the net realized P&L at each exit
 session. Open positions contribute to this curve when they close.
 
+Set `fee_bps` on `BacktestEngine` or pass `--fee-bps 10` to
+`python -m v2.demo.backtest` to charge 0.10% of traded value per fill.
+Fees default to zero. Each trade reports total fees, net P&L, and net return.
+
 ## Architecture
 
 ```

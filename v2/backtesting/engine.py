@@ -57,13 +57,17 @@ class BacktestEngine:
         *,
         capital: float = 100_000.0,
         per_trade: float = 10_000.0,
+        fee_bps: float = 0.0,
     ) -> None:
         if not math.isfinite(capital) or capital <= 0:
             raise ValueError("capital must be finite and positive")
         if not math.isfinite(per_trade) or per_trade <= 0:
             raise ValueError("per_trade must be finite and positive")
         self._capital = capital
+        if not math.isfinite(fee_bps) or fee_bps < 0:
+            raise ValueError("fee_bps must be finite and nonnegative")
         self._per_trade = per_trade
+        self._fee_rate = fee_bps / 10_000
 
     def run_alpha(
         self,
@@ -203,12 +207,12 @@ class BacktestEngine:
 
         shares = self._per_trade / entry_price
 
-        if direction == "long":
-            pnl = shares * (exit_price - entry_price)
-            return_pct = (exit_price - entry_price) / entry_price
-        else:
-            pnl = shares * (entry_price - exit_price)
-            return_pct = (entry_price - exit_price) / entry_price
+        gross_pnl = shares * (exit_price - entry_price)
+        if direction == "short":
+            gross_pnl = -gross_pnl
+        fees = shares * (entry_price + exit_price) * self._fee_rate
+        pnl = gross_pnl - fees
+        return_pct = pnl / self._per_trade
 
         return Trade(
             ticker=ticker,
@@ -219,6 +223,7 @@ class BacktestEngine:
             entry_price=entry_price,
             exit_price=exit_price,
             shares=round(shares, 4),
+            fees=round(fees, 2),
             pnl=round(pnl, 2),
             return_pct=round(return_pct, 6),
             holding_days=holding_days,
