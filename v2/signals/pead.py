@@ -41,6 +41,7 @@ class PEADModel(QuantModel):
         self._signal_window_days = signal_window_days
         # Cache earnings history per ticker — predict is called once per
         # trading day during a backtest, so we fetch each ticker only once.
+        self._cache_client: DataClient | None = None
         self._cache: dict[str, list[EarningsRecord]] = {}
 
     @property
@@ -96,11 +97,12 @@ class PEADModel(QuantModel):
         after the report period (the extractor sometimes parses prior-quarter
         comparison data from a current 8-K).
         """
-        if ticker in self._cache:
-            records = self._cache[ticker]
-        else:
-            records = data_client.get_earnings_history(ticker, limit=self._earnings_limit)
-            self._cache[ticker] = records
+        if data_client is not self._cache_client:
+            self._cache.clear()
+            self._cache_client = data_client
+        if ticker not in self._cache:
+            self._cache[ticker] = data_client.get_earnings_history(ticker, limit=self._earnings_limit)
+        records = self._cache[ticker]
 
         best: dict[str, tuple[int, EarningsRecord]] = {}
         for r in records:

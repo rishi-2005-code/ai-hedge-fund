@@ -125,3 +125,15 @@ def test_later_preferred_source_cannot_change_an_earlier_prediction():
 def test_filing_cannot_announce_a_future_report_period():
     client = MockFDClient([_rec("2025-09-30", "2025-07-28", "BEAT")])
     assert PEADModel().predict("TEST", "2025-07-28", client).value == 0
+
+
+def test_reusing_model_with_a_new_provider_refreshes_earnings():
+    from unittest.mock import Mock
+
+    first = Mock(wraps=MockFDClient([_rec("2025-06-30", "2025-08-01", "BEAT")]))
+    second = MockFDClient([_rec("2025-06-30", "2025-08-01", "MISS")])
+    model = PEADModel()
+    assert model.predict("TEST", "2025-08-01", first).value == 1
+    assert model.predict("TEST", "2025-08-02", first).value == 1
+    first.get_earnings_history.assert_called_once()
+    assert model.predict("TEST", "2025-08-02", second).value == -1
