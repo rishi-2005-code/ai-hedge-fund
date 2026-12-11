@@ -12,6 +12,7 @@ class Trade(BaseModel):
 
     ticker: str
     direction: str                    # "long" or "short"
+    signal_date: str | None = None    # absent in previously saved backtests
     entry_date: str                   # YYYY-MM-DD
     exit_date: str                    # YYYY-MM-DD
     entry_price: float

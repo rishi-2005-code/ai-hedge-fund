@@ -70,7 +70,9 @@ class BacktestEngine:
 
         For each ticker we walk the trading-day grid, ask the model for its
         view, and open a position whenever conviction clears `threshold`.
-        Positions are held for `holding_days` trading days.
+        The signal uses end-of-day information. Enter at the next session's
+        close and exit after another `holding_days` trading sessions. The
+        signal window is inclusive, so fills may follow its end date.
 
         Args:
             model:        AlphaModel to backtest (e.g. PEADModel()).
@@ -133,31 +135,29 @@ class BacktestEngine:
             return []
 
         price_map = {p.time[:10]: p.close for p in prices}
-        all_days = sorted(price_map)
-        # Scan grid = trading days within [start_date, end_date]
-        grid = [d for d in all_days if start_date <= d <= end_date]
+        all_days = sorted(d for d in price_map if start_date <= d <= end_padded)
 
         trades: list[Trade] = []
         armed = True  # edge-trigger: only open when re-armed (signal returned to flat)
         i = 0
-        while i < len(grid):
-            d = grid[i]
+        while i < len(all_days) and all_days[i] <= end_date:
+            d = all_days[i]
             signal = model.predict(ticker, d, data_client)
 
             if armed and abs(signal.value) > threshold:
                 direction = "long" if signal.value > 0 else "short"
-                entry_idx = all_days.index(d)
+                entry_idx = i + 1
                 exit_idx = entry_idx + holding_days
                 if exit_idx >= len(all_days):
                     break  # not enough future data to close the position
                 trade = self._build_trade(
-                    ticker, direction, d, all_days[exit_idx],
+                    ticker, direction, d, all_days[entry_idx], all_days[exit_idx],
                     price_map, holding_days, signal.reasoning, dict(signal.metadata),
                 )
                 trades.append(trade)
                 armed = False
                 # Skip ahead past the holding period — no overlapping positions
-                i = grid.index(all_days[exit_idx]) if all_days[exit_idx] in grid else len(grid)
+                i = exit_idx
                 continue
 
             # Re-arm once the model goes back to "no view"
@@ -175,6 +175,7 @@ class BacktestEngine:
         self,
         ticker: str,
         direction: str,
+        signal_date: str,
         entry_date: str,
         exit_date: str,
         price_map: dict[str, float],
@@ -202,6 +203,7 @@ class BacktestEngine:
         return Trade(
             ticker=ticker,
             direction=direction,
+            signal_date=signal_date,
             entry_date=entry_date,
             exit_date=exit_date,
             entry_price=entry_price,

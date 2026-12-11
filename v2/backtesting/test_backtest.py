@@ -82,7 +82,7 @@ class TestRunAlpha:
         assert len(result.trades) == 1
         t = result.trades[0]
         assert t.direction == "long"
-        assert t.entry_price == 100.0
+        assert t.entry_price == prices[1].close
         assert t.pnl > 0
         assert t.holding_days == 5
 
@@ -108,7 +108,7 @@ class TestRunAlpha:
             FixedAlpha(1.0, {fire}), ["TEST"], fd,
             prices[0].time[:10], prices[10].time[:10], holding_days=5,
         )
-        assert result.trades[0].shares == 200.0  # 10_000 / 50
+        assert result.trades[0].shares == round(10_000 / prices[1].close, 4)
 
     def test_equity_curve_starts_at_capital(self):
         prices = _make_prices(100.0, 20, daily_change=0.01)
@@ -238,7 +238,7 @@ def test_invalid_run_fails_before_requesting_data(kwargs):
     client.get_prices.assert_not_called()
 
 
-@pytest.mark.parametrize("offset", [0, 2], ids=["entry", "exit"])
+@pytest.mark.parametrize("offset", [1, 3], ids=["entry", "exit"])
 @pytest.mark.parametrize("bad_close", [0.0, -2.0, float("nan"), float("inf")])
 def test_unusable_fill_prices_identify_ticker_and_session(offset, bad_close):
     prices = _make_prices(100.0, 6)
@@ -248,3 +248,24 @@ def test_unusable_fill_prices_identify_ticker_and_session(offset, bad_close):
             FixedAlpha(), ["TEST"], MockFDClient(prices), prices[0].time, prices[0].time,
             holding_days=2,
         )
+
+
+def test_friday_signal_excludes_the_gap_before_mondays_fill():
+    prices = _make_prices(100, 8, daily_change=0)
+    friday, monday, tuesday = prices[4:7]
+    monday.close = 150
+    tuesday.close = 153
+    result = BacktestEngine(per_trade=1000).run_alpha(
+        FixedAlpha(), ["TEST"], MockFDClient(prices), friday.time, friday.time, holding_days=1,
+    )
+    trade, = result.trades
+    assert (trade.signal_date, trade.entry_date, trade.exit_date) == (friday.time, monday.time, tuesday.time)
+    assert trade.pnl == 20
+
+
+def test_signal_is_unfilled_when_next_session_lacks_a_later_exit():
+    prices = _make_prices(100, 2)
+    result = BacktestEngine().run_alpha(
+        FixedAlpha(), ["TEST"], MockFDClient(prices), prices[0].time, prices[0].time, holding_days=1,
+    )
+    assert result.trades == []

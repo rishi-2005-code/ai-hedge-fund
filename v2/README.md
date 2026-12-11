@@ -41,6 +41,13 @@ poetry run pytest v2/
 All API responses cache to disk (`.v2_cache/`, gitignored), so reruns are fast,
 free, and work offline once warmed.
 
+## Backtest timing
+
+The date range selects signal dates. The engine fills an end-of-day signal at
+the next available trading session's close, then exits after the configured
+number of trading sessions. Both fills require observed prices. The trade
+records its signal, entry, and exit dates so each fill can be traced.
+
 ## Architecture
 
 ```
