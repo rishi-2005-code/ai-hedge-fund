@@ -27,6 +27,7 @@ Usage:
 from __future__ import annotations
 
 import logging
+import math
 from datetime import date, datetime, timedelta
 
 import numpy as np
@@ -47,6 +48,10 @@ class BacktestEngine:
         capital: float = 100_000.0,
         per_trade: float = 10_000.0,
     ) -> None:
+        if not math.isfinite(capital) or capital <= 0:
+            raise ValueError("capital must be finite and positive")
+        if not math.isfinite(per_trade) or per_trade <= 0:
+            raise ValueError("per_trade must be finite and positive")
         self._capital = capital
         self._per_trade = per_trade
 
@@ -76,6 +81,15 @@ class BacktestEngine:
             threshold:    Minimum |conviction| to act on (0.0 = any nonzero view).
             holding_days: Trading days to hold each position.
         """
+        if type(holding_days) is not int or holding_days < 1:
+            raise ValueError("holding_days must be a positive integer")
+        if not 0 <= threshold <= 1:
+            raise ValueError("threshold must be between 0 and 1")
+        start_date = _parse_date(start_date).isoformat()
+        end_date = _parse_date(end_date).isoformat()
+        if start_date > end_date:
+            raise ValueError("start_date must be on or before end_date")
+
         trades: list[Trade] = []
         for ticker in tickers:
             trades.extend(self._trade_ticker(

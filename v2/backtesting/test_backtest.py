@@ -213,3 +213,26 @@ def test_pead_alpha_live(fd):
     assert result.metrics is not None
     assert math.isfinite(result.metrics.sharpe_ratio)
     assert math.isfinite(result.metrics.total_return_pct)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"capital": 0}, {"capital": float("inf")}, {"per_trade": -1}, {"per_trade": float("nan")},
+])
+def test_invalid_position_sizing(kwargs):
+    with pytest.raises(ValueError):
+        BacktestEngine(**kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"holding_days": 0}, {"holding_days": -2}, {"holding_days": 1.5},
+    {"threshold": -0.1}, {"threshold": 1.1}, {"threshold": float("nan")},
+    {"start_date": "2025-08-16"}, {"end_date": "invalid"},
+])
+def test_invalid_run_fails_before_requesting_data(kwargs):
+    from unittest.mock import Mock
+
+    client = Mock()
+    dates = {"start_date": "2025-08-04", "end_date": "2025-08-15"}
+    with pytest.raises(ValueError):
+        BacktestEngine().run_alpha(FixedAlpha(), ["TEST"], client, **(dates | kwargs))
+    client.get_prices.assert_not_called()
