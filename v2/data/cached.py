@@ -102,7 +102,7 @@ class CachedDataClient:
 
     def get_market_cap(self, ticker, end_date):
         return self._cached_scalar(
-            "get_market_cap", {"ticker": ticker, "end_date": end_date},
+            "get_filed_market_cap", {"ticker": ticker, "end_date": end_date},
             lambda: self._client.get_market_cap(ticker, end_date),
         )
 

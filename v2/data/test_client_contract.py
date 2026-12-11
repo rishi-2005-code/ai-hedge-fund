@@ -133,3 +133,15 @@ def test_financial_metrics_parses_filing_metadata(client):
     assert m.filing_date == "2024-05-02"
     assert m.filing_datetime == "2024-05-02T16:31:00-04:00"
     assert m.report_period == "2024-03-30"
+
+
+@pytest.mark.parametrize("market_cap", [125.0, None])
+def test_market_cap_uses_only_filed_metrics(client, market_cap):
+    calls = _stub(client, [_FakeResponse(200, {"financial_metrics": [{
+        "ticker": "TEST", "period": "ttm", "report_period": "2024-03-31",
+        "filing_date": "2024-04-26", "market_cap": market_cap,
+    }]})])
+
+    assert client.get_market_cap("TEST", "2024-05-01") == market_cap
+    assert calls[0]["url"].endswith("/financial-metrics/")
+    assert calls[0]["params"]["filing_date_lte"] == "2024-05-01"

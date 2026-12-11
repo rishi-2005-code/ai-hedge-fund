@@ -85,3 +85,13 @@ def test_scalar_cached(tmp_path):
     assert fd.get_market_cap("AAPL", "2024-12-31") == 3.0e12
     assert fd.get_market_cap("AAPL", "2024-12-31") == 3.0e12
     assert inner.calls == 1
+
+
+def test_ignores_market_caps_cached_before_filing_date_fix(tmp_path):
+    inner = CountingClient()
+    fd = CachedDataClient(inner, cache_dir=tmp_path)
+    old_key = fd._key("get_market_cap", {"ticker": "AAPL", "end_date": "2024-12-31"})
+    (tmp_path / f"{old_key}.json").write_text('{"data": 99}')
+
+    assert fd.get_market_cap("AAPL", "2024-12-31") == 3e12
+    assert inner.calls == 1

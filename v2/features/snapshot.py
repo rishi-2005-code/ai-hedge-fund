@@ -123,9 +123,7 @@ def build_snapshot(
             f"(need {MIN_PERIODS})"
         )
 
-    # Market cap comes from the most recent FILED metrics row. Deliberately
-    # NOT data_client.get_market_cap(): that prefers company_facts.market_cap,
-    # which is latest-only — lookahead in a backtest.
+    # Reuse the latest filed metrics row already fetched for this snapshot.
     facts = data_client.get_company_facts(ticker)
 
     rows = [
