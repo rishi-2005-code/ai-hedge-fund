@@ -2,13 +2,11 @@
 
 This is the main orchestration module. The pipeline:
 
-    1. Fetch SPY prices once (market benchmark for all tickers).
-    2. For each ticker:
-       a. Get earnings history from FD API.
-       b. Filter out retrospective rows (45-day rule).
-       c. Fetch stock prices (one call per ticker, wide date range).
-       d. Build aligned return series (stock ∩ SPY trading days).
-       e. For each earnings event:
+    1. Select earnings filings and fetch benchmark prices over their combined date range.
+    2. For each eligible ticker:
+       a. Fetch stock prices over its own estimation and event windows.
+       b. Align stock returns with the benchmark.
+       c. For each earnings event:
           - Fit market model on estimation window [-250, -11].
           - Compute abnormal returns on event window [0, +20].
           - Sum to get CARs for [0,+1], [0,+5], [0,+20].
@@ -94,25 +92,41 @@ def compute_car(
     Returns:
         EventStudyResult with per-event CARs, aggregate stats, and skipped tickers.
     """
-    today = date.today().isoformat()
-
-    # Fetch market (SPY) prices once — covers all tickers.
-    # Start from 2023-01-01 to have enough history for any event's estimation window.
-    spy_prices = data_client.get_prices(market_ticker, "2023-01-01", today)
-    if not spy_prices:
-        logger.warning("No SPY prices returned — cannot compute CARs")
+    cutoff = date.today()
+    filings = {}
+    windows = {}
+    for ticker in tickers:
+        records = _filter_retrospective(data_client.get_earnings_history(ticker, limit=earnings_limit))
+        if require_eps_surprise:
+            records = [r for r in records if r.quarterly and r.quarterly.eps_surprise in {"BEAT", "MISS", "MEET"}]
+        if records:
+            filings[ticker] = records
+            days = [_parse_date(r.filing_date) for r in records]
+            windows[ticker] = (
+                (min(days) - timedelta(days=400)).isoformat(),
+                min(max(days) + timedelta(days=35), cutoff).isoformat(),
+            )
+    if not windows:
         return EventStudyResult(skipped_tickers=list(tickers))
 
-    # Build a lookup: date string -> closing price
-    spy_closes = {p.time[:10]: p.close for p in spy_prices}
+    # Share one benchmark request across all estimation and event windows.
+    first = min(start for start, _ in windows.values())
+    last = max(end for _, end in windows.values())
+    market_prices = data_client.get_prices(market_ticker, first, last)
+    if not market_prices:
+        logger.warning("No prices returned for benchmark %s", market_ticker)
+        return EventStudyResult(skipped_tickers=list(tickers))
+    market_closes = {p.time[:10]: p.close for p in market_prices}
 
     all_events: list[EventCAR] = []
     skipped: list[str] = []
 
     for ticker in tickers:
+        if ticker not in filings:
+            skipped.append(ticker)
+            continue
         events = _compute_ticker_events(
-            ticker, data_client, spy_closes, earnings_limit=earnings_limit,
-            require_eps_surprise=require_eps_surprise,
+            ticker, data_client, market_closes, filings[ticker], *windows[ticker],
         )
         if events:
             all_events.extend(events)
@@ -135,40 +149,11 @@ def _compute_ticker_events(
     ticker: str,
     data_client: DataClient,
     spy_closes: dict[str, float],
-    *,
-    earnings_limit: int = 12,
-    require_eps_surprise: bool = False,
+    records: list[EarningsRecord],
+    price_start: str,
+    price_end: str,
 ) -> list[EventCAR]:
-    """Compute CARs for all valid earnings events of a single ticker.
-
-    Steps:
-    1. Fetch earnings history (list of filings: 8-K, 10-Q, 10-K, 20-F).
-    2. Filter out retrospective rows (45-day rule).
-    3. Fetch stock prices for the widest needed date range (one API call).
-    4. Build aligned return series where both stock and SPY have data.
-    5. Process each event through the market model pipeline.
-    """
-    # Step 1: Get earnings filings for this ticker
-    records = data_client.get_earnings_history(ticker, limit=earnings_limit)
-    if not records:
-        return []
-
-    # Step 2: Drop retrospective rows (e.g., Q4 data parsed from a Q1 8-K)
-    records = _filter_retrospective(records)
-    if require_eps_surprise:
-        records = [r for r in records if r.quarterly and r.quarterly.eps_surprise in {"BEAT", "MISS", "MEET"}]
-    if not records:
-        return []
-
-    # Step 3: Fetch stock prices — one call covering all events.
-    # Earliest event needs ~400 calendar days of history for the estimation window.
-    # Latest event needs ~35 calendar days after for the post-event window.
-    min_date = min(_parse_date(r.filing_date) for r in records)
-    max_date = max(_parse_date(r.filing_date) for r in records)
-    today = date.today()
-    price_start = (min_date - timedelta(days=400)).isoformat()
-    price_end = min(max_date + timedelta(days=35), today).isoformat()
-
+    """Fit events for one ticker against the shared benchmark history."""
     stock_prices = data_client.get_prices(ticker, price_start, price_end)
     if not stock_prices:
         return []

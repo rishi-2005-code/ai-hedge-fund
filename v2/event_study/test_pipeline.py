@@ -69,3 +69,15 @@ def test_cli_forwards_requested_universe_benchmark_and_filters(monkeypatch, caps
                                   market_ticker="QQQ", earnings_limit=24,
                                   rng_seed=7, require_eps_surprise=False)
     assert "0 earnings events" in capsys.readouterr().out
+
+
+def test_pre_2023_filings_use_one_benchmark_request_covering_the_whole_sample():
+    bars = prices(start="2019-01-02", count=330)
+    first_day, last_day = (date.fromisoformat(bars[i].time) for i in (260, 295))
+    records = {"A": [filing(first_day, ticker="A")], "B": [filing(last_day, ticker="B")]}
+    client = StudyData(records, {symbol: bars for symbol in ("A", "B", "QQQ")})
+    result = compute_car(["A", "B"], client, market_ticker="QQQ", n_bootstrap=20)
+    assert {e.ticker for e in result.events} == {"A", "B"}
+    assert [c for c in client.price_calls if c[0] == "QQQ"] == [
+        ("QQQ", (first_day - timedelta(days=400)).isoformat(), (last_day + timedelta(days=35)).isoformat())]
+    assert client.filing_calls == ["A", "B"]
