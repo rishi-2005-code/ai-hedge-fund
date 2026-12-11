@@ -50,3 +50,22 @@ def test_unusable_filing_dates_and_labels_do_not_enter_the_sample():
     assert result.events == []
     assert result.skipped_tickers == ["TEST"]
     assert all(ticker != "TEST" for ticker, _, _ in client.price_calls)
+
+
+def test_cli_forwards_requested_universe_benchmark_and_filters(monkeypatch, capsys):
+    from unittest.mock import MagicMock, Mock
+    from v2.event_study import __main__ as cli
+    from v2.event_study.models import EventStudyResult
+
+    context = MagicMock()
+    study = Mock(return_value=EventStudyResult())
+    monkeypatch.setattr(cli, "FDClient", lambda: context)
+    monkeypatch.setattr(cli, "compute_car", study)
+    monkeypatch.setattr(cli.time, "sleep", lambda _: None)
+    monkeypatch.setattr("sys.argv", ["study", "IBM", "AMD", "--benchmark", "QQQ",
+                                    "--earnings-limit", "24", "--seed", "7", "--include-unlabeled"])
+    cli.main()
+    study.assert_called_once_with(["IBM", "AMD"], context.__enter__.return_value,
+                                  market_ticker="QQQ", earnings_limit=24,
+                                  rng_seed=7, require_eps_surprise=False)
+    assert "0 earnings events" in capsys.readouterr().out

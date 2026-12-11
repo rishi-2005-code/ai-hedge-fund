@@ -5,6 +5,7 @@ Usage: poetry run python -m v2.event_study
 
 from __future__ import annotations
 
+import argparse
 import sys
 import time
 
@@ -42,11 +43,6 @@ DIM = "\033[90m"
 RESET = "\033[0m"
 
 
-def progress(text: str) -> None:
-    sys.stdout.write(f"\r{text}")
-    sys.stdout.flush()
-
-
 def typed(text: str, delay: float = 0.02) -> None:
     for ch in text:
         sys.stdout.write(ch)
@@ -79,32 +75,18 @@ def main() -> None:
     import logging
     logging.getLogger("v2.data.client").setLevel(logging.ERROR)
 
-    n = len(TICKERS)
-
-    # Fetch with progress
-    progress(f"Fetching data... [0/{n}]")
+    parser = argparse.ArgumentParser(description="Study abnormal returns around earnings filings.")
+    parser.add_argument("tickers", nargs="*", help="symbols to study (default: built-in universe)")
+    parser.add_argument("--benchmark", default="SPY", help="market benchmark symbol")
+    parser.add_argument("--earnings-limit", type=int, default=EARNINGS_LIMIT)
+    parser.add_argument("--seed", type=int, default=42, help="bootstrap random seed")
+    parser.add_argument("--include-unlabeled", action="store_true", help="include filings without a known EPS label")
+    args = parser.parse_args()
+    tickers = args.tickers or TICKERS
     with FDClient() as fd:
-        from datetime import date
-        spy_prices = fd.get_prices("SPY", "2023-01-01", date.today().isoformat())
-        spy_closes = {p.time[:10]: p.close for p in spy_prices}
-
-        from v2.event_study.engine import _compute_ticker_events
-        all_events = []
-        for i, ticker in enumerate(TICKERS):
-            progress(f"Fetching data... [{i + 1}/{n}] {ticker}")
-            events = _compute_ticker_events(ticker, fd, spy_closes, earnings_limit=EARNINGS_LIMIT)
-            all_events.extend(events)
-
-    # Filter to labeled events only
-    all_events = [e for e in all_events if e.eps_surprise is not None]
-
-    # Aggregate
-    from v2.event_study.engine import _aggregate
-    aggregates = _aggregate(all_events, 10_000, 42)
-
-    # Clear progress line
-    sys.stdout.write("\r" + " " * 60 + "\r")
-    sys.stdout.flush()
+        result = compute_car(tickers, fd, market_ticker=args.benchmark, earnings_limit=args.earnings_limit,
+                             rng_seed=args.seed, require_eps_surprise=not args.include_unlabeled)
+    all_events = result.events
 
     typed(f"Event Study: {len(all_events)} earnings events across {len(set(e.ticker for e in all_events))} tickers")
     print()
