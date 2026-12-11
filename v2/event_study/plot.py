@@ -168,16 +168,21 @@ def plot_cumulative_ar(
             padded[i, : len(ar)] = ar
 
         # Cumulative sum along each row (each event's AR path)
-        cum_ar = np.nancumsum(padded, axis=1)
+        cum_ar = np.cumsum(padded, axis=1)
 
         # Average across events: mean and standard error
         mean_car = np.nanmean(cum_ar, axis=0) * 100
         n_valid = np.sum(~np.isnan(cum_ar), axis=0)
-        se_car = np.nanstd(cum_ar, axis=0, ddof=1) / np.sqrt(n_valid) * 100
+        se_car = np.full(max_len, np.nan)
+        replicated = n_valid >= 2
+        if replicated.any():
+            sample_sd = np.nanstd(cum_ar[:, replicated], axis=0, ddof=1)
+            se_car[replicated] = sample_sd / np.sqrt(n_valid[replicated]) * 100
 
         days = np.arange(max_len)
         ax.plot(days, mean_car, label=f"{st} (n={len(ar_lists)})")
-        ax.fill_between(days, mean_car - se_car, mean_car + se_car, alpha=0.2)
+        if replicated.any():
+            ax.fill_between(days, mean_car - se_car, mean_car + se_car, where=replicated, alpha=0.2)
 
     ax.axhline(0, color="black", linewidth=0.8)
     ax.set_xlabel("Trading Days After Event")

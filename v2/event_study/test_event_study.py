@@ -202,6 +202,22 @@ class TestPlots:
         plt_mod = __import__("matplotlib.pyplot", fromlist=["close"])
         plt_mod.close(fig)
 
+    def test_cumulative_path_drops_events_after_their_last_observation(self, synthetic_result):
+        import warnings
+        import matplotlib.pyplot as plt
+        from v2.event_study.plot import plot_cumulative_ar
+
+        synthetic_result.events = synthetic_result.events[:2]
+        synthetic_result.events[0].daily_ar = [0.10]
+        synthetic_result.events[1].daily_ar = [0.02, 0.03, 0.01]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            fig = plot_cumulative_ar(synthetic_result)
+        np.testing.assert_allclose(fig.axes[0].lines[0].get_ydata(), [6, 5, 6])
+        for path in fig.axes[0].collections[0].get_paths():
+            assert max(path.vertices[:, 0]) == 0
+        plt.close(fig)
+
     def test_plot_cumulative_ar(self, synthetic_result):
         from v2.event_study.plot import plot_cumulative_ar
 
