@@ -148,3 +148,25 @@ def test_missing_stock_price_on_the_event_session_does_not_move_day_zero():
     day = date.fromisoformat(bars[270].time)
     client = StudyData({"TEST": [filing(day)]}, {"TEST": bars[:270] + bars[271:], "SPY": bars})
     assert compute_car(["TEST"], client).skipped_tickers == ["TEST"]
+
+
+@pytest.mark.parametrize("ticker", ["TEST", "SPY"])
+@pytest.mark.parametrize("close", [0, -1, float("nan"), float("inf")])
+def test_invalid_stock_or_benchmark_close_identifies_the_observation(ticker, close):
+    bars = prices()
+    day = date.fromisoformat(bars[270].time)
+    bad = list(bars)
+    bad[155] = bad[155].model_copy(update={"close": close})
+    series = {"TEST": bars, "SPY": bars, ticker: bad}
+    with pytest.raises(ValueError, match=f"{ticker} on {bars[155].time}"):
+        compute_car(["TEST"], StudyData({"TEST": [filing(day)]}, series))
+
+
+def test_duplicate_daily_bars_must_agree_to_produce_an_event():
+    bars = prices()
+    day = date.fromisoformat(bars[270].time)
+    client = StudyData({"TEST": [filing(day)]}, {"TEST": bars + [bars[270]], "SPY": bars})
+    assert len(compute_car(["TEST"], client).events) == 1
+    client.prices["TEST"].append(bars[270].model_copy(update={"close": 1}))
+    with pytest.raises(ValueError, match=f"Conflicting closing prices for TEST on {day}"):
+        compute_car(["TEST"], client)

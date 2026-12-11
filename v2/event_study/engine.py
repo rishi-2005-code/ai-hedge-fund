@@ -24,13 +24,14 @@ Usage:
 from __future__ import annotations
 
 import logging
+import math
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 
 import numpy as np
 
 from v2.data.protocol import DataClient
-from v2.data.models import EarningsRecord
+from v2.data.models import EarningsRecord, Price
 from v2.event_study.models import (
     AggregateResult,
     EventCAR,
@@ -132,7 +133,7 @@ def compute_car(
     if not market_prices:
         logger.warning("No prices returned for benchmark %s", market_ticker)
         return EventStudyResult(skipped_tickers=list(tickers))
-    market_closes = {p.time[:10]: p.close for p in market_prices if first <= p.time[:10] <= last}
+    market_closes = _daily_closes(market_ticker, market_prices, first, last)
 
     all_events: list[EventCAR] = []
     skipped: list[str] = []
@@ -177,7 +178,7 @@ def _compute_ticker_events(
     # Step 4: Build aligned return series.
     # The benchmark defines sessions. Keep stock gaps on that calendar so a
     # multi-session price change cannot be labeled as a one-session return.
-    stock_closes = {p.time[:10]: p.close for p in stock_prices if price_start <= p.time[:10] <= price_end}
+    stock_closes = _daily_closes(ticker, stock_prices, price_start, price_end)
     trading_days = sorted(d for d in spy_closes if price_start <= d <= price_end)
     if len(trading_days) < 2:
         return []
@@ -372,6 +373,22 @@ def _aggregate(
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+def _daily_closes(ticker: str, bars: list[Price], start: str, end: str) -> dict[str, float]:
+    """Validate the requested daily bars before computing paired returns."""
+    closes = {}
+    for bar in bars:
+        day = bar.time[:10]
+        if not start <= day <= end:
+            continue
+        close = bar.close
+        if not math.isfinite(close) or close <= 0:
+            raise ValueError(f"Invalid closing price for {ticker} on {day}: {close}")
+        if day in closes and closes[day] != close:
+            raise ValueError(f"Conflicting closing prices for {ticker} on {day}")
+        closes[day] = close
+    return closes
+
 
 def _parse_date(s: str) -> date:
     """Parse 'YYYY-MM-DD' string to a date object."""
