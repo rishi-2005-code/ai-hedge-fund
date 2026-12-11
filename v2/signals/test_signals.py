@@ -110,3 +110,18 @@ class TestPEADPredict:
         fd = MockFDClient([_rec("2025-06-30", "2025-08-01", "BEAT")])
         sig = PEADModel().predict("TEST", "2025-08-01", fd)
         assert isinstance(sig, Signal)
+
+
+def test_later_preferred_source_cannot_change_an_earlier_prediction():
+    early = _rec("2025-06-30", "2025-07-28", "MISS", "10-Q")
+    late = _rec("2025-06-30", "2025-08-01", "BEAT", "8-K")
+    for rows in ([late, early], [early, late]):
+        model = PEADModel()
+        client = MockFDClient(rows)
+        assert model.predict("TEST", "2025-08-01", client).value == 1
+        assert model.predict("TEST", "2025-07-28", client).value == -1
+
+
+def test_filing_cannot_announce_a_future_report_period():
+    client = MockFDClient([_rec("2025-09-30", "2025-07-28", "BEAT")])
+    assert PEADModel().predict("TEST", "2025-07-28", client).value == 0

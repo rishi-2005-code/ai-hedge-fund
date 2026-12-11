@@ -11,7 +11,7 @@ backtest harness / portfolio construction decides timing and sizing.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from v2.data.protocol import DataClient
 from v2.data.models import EarningsRecord
@@ -49,15 +49,12 @@ class PEADModel(QuantModel):
 
     def predict(self, ticker: str, date: str, data_client: DataClient) -> Signal:
         as_of = _parse_date(date)
-        events = self._qualifying_events(ticker, data_client)
-
-        # Point-in-time: only consider filings on or before `date` (no lookahead)
-        past = [e for e in events if _parse_date(e["filing_date"]) <= as_of]
-        if not past:
+        events = self._qualifying_events(ticker, data_client, as_of)
+        if not events:
             return self._neutral(ticker, date)
 
         # Most recent qualifying event as of `date`
-        event = max(past, key=lambda e: e["filing_date"])
+        event = max(events, key=lambda e: (e["filing_date"], e["report_period"]))
         filed = _parse_date(event["filing_date"])
 
         # Only fire if the event is fresh (we just learned about it)
@@ -90,7 +87,7 @@ class PEADModel(QuantModel):
     def _neutral(self, ticker: str, date: str) -> Signal:
         return Signal(model_name=self.name, ticker=ticker, date=date, value=0.0)
 
-    def _qualifying_events(self, ticker: str, data_client: DataClient) -> list[dict]:
+    def _qualifying_events(self, ticker: str, data_client: DataClient, as_of: date) -> list[dict]:
         """Return BEAT/MISS events for a ticker, deduped + retrospective-filtered.
 
         Mirrors the Week 3 PEAD cleaning: one event per (report_period),
@@ -113,14 +110,18 @@ class PEADModel(QuantModel):
             if surprise not in ("BEAT", "MISS"):
                 continue
 
-            # 45-day retrospective filter
-            lag = (_parse_date(r.filing_date) - _parse_date(r.report_period)).days
-            if lag >= _RETROSPECTIVE_CUTOFF_DAYS:
+            # A later filing cannot displace an earlier public one until it is public.
+            filed = _parse_date(r.filing_date)
+            if filed > as_of:
+                continue
+            lag = (filed - _parse_date(r.report_period)).days
+            if not 0 <= lag < _RETROSPECTIVE_CUTOFF_DAYS:
                 continue
 
             # Keep the highest-priority filing per report period (8-K wins)
             priority = _SOURCE_PRIORITY.get(r.source_type, 99)
-            if r.report_period not in best or priority < best[r.report_period][0]:
+            previous = best.get(r.report_period)
+            if previous is None or (priority, r.filing_date) < (previous[0], previous[1].filing_date):
                 best[r.report_period] = (priority, r)
 
         return [
