@@ -67,6 +67,16 @@ through that date. The provider returns its most recent filings before the
 local cutoff is applied. Increase `--earnings-limit` when studying older
 periods. Missing future observations leave longer windows unavailable.
 
+Export the effective settings, individual events, aggregate estimates, and
+skipped tickers as a versioned JSON report with the following command.
+
+```bash
+poetry run python -m v2.event_study AAPL MSFT --as-of 2024-06-28 --earnings-limit 48 --seed 42 --format json > earnings-study.json
+```
+
+The `result` field can be loaded with `EventStudyResult.model_validate`.
+Missing windows and undefined t-tests are represented by JSON `null`.
+
 ## Architecture
 
 ```

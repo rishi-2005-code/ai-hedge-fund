@@ -69,7 +69,7 @@ def sum_car(daily_ar: np.ndarray, start: int, end: int) -> float:
     return float(np.sum(daily_ar[start : end + 1]))
 
 
-def ttest_cars(cars: np.ndarray) -> tuple[float, float]:
+def ttest_cars(cars: np.ndarray) -> tuple[float | None, float | None]:
     """One-sample t-test: is the mean CAR significantly different from 0?
 
     H0: mean CAR = 0 (earnings announcements don't move prices).
@@ -80,6 +80,8 @@ def ttest_cars(cars: np.ndarray) -> tuple[float, float]:
     """
     if len(cars) < 2:
         return 0.0, 1.0
+    if np.all(cars == cars[0]):
+        return None, None  # A zero sample standard error leaves the test undefined.
     t_stat, p_value = sp_stats.ttest_1samp(cars, popmean=0.0)
     return float(t_stat), float(p_value)
 

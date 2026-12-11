@@ -6,6 +6,7 @@ Usage: poetry run python -m v2.event_study
 from __future__ import annotations
 
 import argparse
+import json
 from datetime import date
 import sys
 import time
@@ -80,14 +81,34 @@ def main() -> None:
     parser.add_argument("tickers", nargs="*", help="symbols to study (default: built-in universe)")
     parser.add_argument("--benchmark", default="SPY", help="market benchmark symbol")
     parser.add_argument("--earnings-limit", type=int, default=EARNINGS_LIMIT)
+    parser.add_argument("--format", choices=("table", "json"), default="table", help="output format")
+    parser.add_argument("--bootstrap-samples", type=int, default=10_000, help="resamples per confidence interval")
     parser.add_argument("--as-of", type=date.fromisoformat, help="last observable date (YYYY-MM-DD)")
     parser.add_argument("--seed", type=int, default=42, help="bootstrap random seed")
     parser.add_argument("--include-unlabeled", action="store_true", help="include filings without a known EPS label")
     args = parser.parse_args()
     tickers = args.tickers or TICKERS
+    cutoff = args.as_of or date.today()
+    settings = {
+        "market_ticker": args.benchmark.strip().upper(),
+        "earnings_limit": args.earnings_limit,
+        "n_bootstrap": args.bootstrap_samples,
+        "rng_seed": args.seed,
+        "require_eps_surprise": not args.include_unlabeled,
+        "as_of": cutoff,
+    }
     with FDClient() as fd:
-        result = compute_car(tickers, fd, market_ticker=args.benchmark, earnings_limit=args.earnings_limit,
-                             rng_seed=args.seed, require_eps_surprise=not args.include_unlabeled, as_of=args.as_of)
+        result = compute_car(tickers, fd, **settings)
+
+    if args.format == "json":
+        report = {
+            "schema_version": 1,
+            "parameters": {**settings, "as_of": cutoff.isoformat(), "tickers": tickers},
+            "result": result.model_dump(mode="json"),
+        }
+        print(json.dumps(report, allow_nan=False, indent=2))
+        return
+
     all_events = result.events
 
     typed(f"Event Study: {len(all_events)} earnings events across {len(set(e.ticker for e in all_events))} tickers")

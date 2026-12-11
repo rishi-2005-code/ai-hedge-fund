@@ -67,7 +67,7 @@ def test_cli_forwards_requested_universe_benchmark_and_filters(monkeypatch, caps
     cli.main()
     study.assert_called_once_with(["IBM", "AMD"], context.__enter__.return_value,
                                   market_ticker="QQQ", earnings_limit=24,
-                                  rng_seed=7, require_eps_surprise=False, as_of=None)
+                                  rng_seed=7, require_eps_surprise=False, as_of=date.today(), n_bootstrap=10_000)
     assert "0 earnings events" in capsys.readouterr().out
 
 
@@ -170,3 +170,30 @@ def test_duplicate_daily_bars_must_agree_to_produce_an_event():
     client.prices["TEST"].append(bars[270].model_copy(update={"close": 1}))
     with pytest.raises(ValueError, match=f"Conflicting closing prices for TEST on {day}"):
         compute_car(["TEST"], client)
+
+
+def test_json_report_round_trips_settings_events_and_undefined_statistics(monkeypatch, capsys):
+    import json
+    from contextlib import nullcontext
+    from v2.event_study import __main__ as cli
+    from v2.event_study.models import EventStudyResult
+
+    bars = prices()
+    day = date.fromisoformat(bars[265].time)
+    client = StudyData({s: [filing(day, ticker=s)] for s in ["ONE", "TWO"]},
+                       {s: bars for s in ["ONE", "TWO", "SPY"]})
+    monkeypatch.setattr(cli, "FDClient", lambda: nullcontext(client))
+    monkeypatch.setattr("sys.argv", ["study", "ONE", "TWO", "--as-of", bars[270].time,
+                                    "--format", "json", "--bootstrap-samples", "25", "--seed", "7"])
+    cli.main()
+    report = json.loads(capsys.readouterr().out)
+    assert report["schema_version"] == 1
+    assert report["parameters"] == {
+        "market_ticker": "SPY", "earnings_limit": cli.EARNINGS_LIMIT, "as_of": bars[270].time,
+        "tickers": ["ONE", "TWO"], "require_eps_surprise": True, "n_bootstrap": 25, "rng_seed": 7,
+    }
+    restored = EventStudyResult.model_validate(report["result"])
+    assert len(restored.events) == 2
+    stat = restored.aggregates[0].windows[0]
+    assert stat.ci.n_bootstrap == 25
+    assert stat.t_stat is None and stat.p_value is None

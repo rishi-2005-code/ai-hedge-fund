@@ -76,8 +76,8 @@ class WindowStats(BaseModel):
     n_events: int                             # number of events with non-null CAR for this window
     mean_car: float                           # average CAR across events
     std_car: float                            # standard deviation of CARs (sample, ddof=1)
-    t_stat: float                             # one-sample t-stat vs H0: mean = 0
-    p_value: float                            # two-sided p-value from t-test
+    t_stat: float | None                             # one-sample t-stat vs H0: mean = 0
+    p_value: float | None                            # two-sided p-value from t-test
     ci: BootstrapCI                           # bootstrap 95% CI for the mean
 
 
