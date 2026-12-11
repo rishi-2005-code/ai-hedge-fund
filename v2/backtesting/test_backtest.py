@@ -269,3 +269,26 @@ def test_signal_is_unfilled_when_next_session_lacks_a_later_exit():
         FixedAlpha(), ["TEST"], MockFDClient(prices), prices[0].time, prices[0].time, holding_days=1,
     )
     assert result.trades == []
+
+
+def test_realized_equity_nets_simultaneous_exits_and_uses_the_last_exit_for_the_horizon():
+    from v2.backtesting.models import Trade
+
+    def trade(ticker, entry, exit_day, pnl):
+        return Trade(ticker=ticker, direction="long", entry_date=entry, exit_date=exit_day,
+                     entry_price=100, exit_price=100 + pnl, shares=1, pnl=pnl,
+                     return_pct=pnl / 100, holding_days=1)
+
+    trades = [
+        trade("LATE", "2025-01-02", "2025-02-03", 40),
+        trade("GAIN", "2025-01-07", "2025-01-08", 20),
+        trade("LOSS", "2025-01-07", "2025-01-08", -30),
+    ]
+    engine = BacktestEngine(capital=1000)
+    expected_annualized = (1030 / 1000) ** (365.25 / 32) - 1
+    for order in (trades, list(reversed(trades))):
+        curve = engine._build_equity_curve(order)
+        metrics = engine._compute_metrics(order, curve)
+        assert curve == [1000, 990, 1030]
+        assert metrics.max_drawdown_pct == 0.01
+        assert metrics.annualized_return_pct == pytest.approx(expected_annualized, abs=1e-6)

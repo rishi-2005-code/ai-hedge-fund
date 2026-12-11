@@ -12,6 +12,7 @@ from datetime import date
 
 from v2.data import FDClient
 from v2.backtesting import BacktestEngine
+from v2.backtesting.engine import settlements_by_day
 from v2.signals import PEADModel
 
 TICKERS = [
@@ -105,7 +106,7 @@ def print_header(metrics, equity: float):
 
 def print_table_header():
     print(
-        f"  {DIM}{'Date':<12} {'Ticker':<6} {'Action':<6} {'EPS':<5}"
+        f"  {DIM}{'Exit date':<12} {'Ticker':<6} {'Action':<6} {'EPS':<5}"
         f" {'Entry':>9} {'Exit':>9} {'Shares':>7}"
         f" {'P&L':>12} {'Return':>8}{RESET}"
     )
@@ -114,7 +115,7 @@ def print_table_header():
 
 def print_trade_row(t):
     print(
-        f"  {t.entry_date:<12} {CYAN}{t.ticker:<6}{RESET}"
+        f"  {t.exit_date:<12} {CYAN}{t.ticker:<6}{RESET}"
         f" {color_direction(t.direction)} {color_eps(t.metadata.get('eps_surprise'))}"
         f" ${t.entry_price:>8.2f} ${t.exit_price:>8.2f} {t.shares:>7.1f}"
         f" {color_pnl(t.pnl)} {color_pct(t.return_pct)}"
@@ -151,16 +152,12 @@ def main() -> None:
         print("  No trades generated.")
         return
 
-    trades.sort(key=lambda t: t.entry_date)
-
-    # Phase 2: Replay trades one by one with running metrics
+    # Phase 2: Replay realized P&L after each session settles
     clear()
-    equity = CAPITAL
     displayed: list = []
 
-    for trade in trades:
-        equity += trade.pnl
-        displayed.append(trade)
+    for settled in settlements_by_day(trades):
+        displayed.extend(settled)
 
         # Rebuild display each trade (like v1's clear-and-reprint)
         clear()
@@ -169,7 +166,7 @@ def main() -> None:
         running_curve = engine._build_equity_curve(displayed)
         running_metrics = engine._compute_metrics(displayed, running_curve)
 
-        print_header(running_metrics, equity)
+        print_header(running_metrics, running_curve[-1])
         print_table_header()
 
         # Print all trades so far (newest first)

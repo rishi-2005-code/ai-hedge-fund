@@ -34,7 +34,7 @@ from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn
 from rich.table import Table
 from rich.text import Text
 
-from v2.backtesting.engine import BacktestEngine
+from v2.backtesting.engine import BacktestEngine, settlements_by_day
 from v2.data import CachedDataClient, FDClient
 from v2.signals import PEADModel
 
@@ -189,7 +189,7 @@ def _tape_panel(trades: list, limit: int = 20) -> Panel:
             Text("SHORT", style="red")
         pnl_style = "green" if t.pnl >= 0 else "red"
         table.add_row(
-            Text(t.entry_date, style="dim"),
+            Text(t.exit_date, style="dim"),
             Text(t.ticker, style="bold cyan"),
             direction,
             badge,
@@ -198,7 +198,7 @@ def _tape_panel(trades: list, limit: int = 20) -> Panel:
             f"${t.exit_price:,.2f}",
             Text(f"{t.pnl:+,.0f}  {t.return_pct:+.2%}", style=pnl_style),
         )
-    return Panel(table, border_style="dim", title="[dim]trades (newest first)",
+    return Panel(table, border_style="dim", title="[dim]settled trades (latest exit first)",
                  title_align="left")
 
 
@@ -245,15 +245,16 @@ def main() -> None:
                 model, TICKERS, fd, START_DATE, END_DATE, holding_days=HOLDING_DAYS,
             )
 
-        trades = sorted(result.trades, key=lambda t: (t.entry_date, t.ticker))
+        trades = result.trades
         if not trades:
             live.update(Text("  No trades generated.", style="red"))
             return
 
-        delay = max(0.02, min(0.35, REPLAY_SECONDS / len(trades)))
+        sessions = list(settlements_by_day(trades))
+        delay = max(0.02, min(0.35, REPLAY_SECONDS / len(sessions)))
         shown: list = []
-        for trade in trades:
-            shown.append(trade)
+        for settled in sessions:
+            shown.extend(settled)
             live.update(_frame(engine, shown, len(trades), curve_width))
             time.sleep(delay)
 

@@ -46,7 +46,9 @@ free, and work offline once warmed.
 The date range selects signal dates. The engine fills an end-of-day signal at
 the next available trading session's close, then exits after the configured
 number of trading sessions. Both fills require observed prices. The trade
-records its signal, entry, and exit dates so each fill can be traced.
+records its signal, entry, and exit dates so each fill can be traced. The equity
+curve starts at initial capital and adds the net realized P&L at each exit
+session. Open positions contribute to this curve when they close.
 
 ## Architecture
 

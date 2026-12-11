@@ -28,7 +28,10 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Iterator
 from datetime import date, datetime, timedelta
+from itertools import groupby
+from operator import attrgetter
 
 import numpy as np
 
@@ -37,6 +40,13 @@ from v2.data.protocol import DataClient
 from v2.signals.base import AlphaModel
 
 logger = logging.getLogger(__name__)
+
+
+def settlements_by_day(trades: list[Trade]) -> Iterator[list[Trade]]:
+    """Yield all trades settling at each close in chronological order."""
+    ordered = sorted(trades, key=attrgetter("exit_date", "ticker"))
+    for _, group in groupby(ordered, key=attrgetter("exit_date")):
+        yield list(group)
 
 
 class BacktestEngine:
@@ -221,18 +231,11 @@ class BacktestEngine:
     # ------------------------------------------------------------------
 
     def _build_equity_curve(self, trades: list[Trade]) -> list[float]:
-        """Track portfolio value after each trade settles.
-
-        Starts at initial capital (e.g. $100,000) and adds each trade's
-        dollar P&L in chronological order. The result is a list like:
-        [100000, 100500, 99800, 100200, ...] — one entry per trade plus
-        the starting value. This is what you'd plot to visualize the
-        strategy's performance and see drawdowns.
-        """
+        """Realized equity at inception and after each distinct exit session."""
         equity = self._capital
         curve = [equity]
-        for t in trades:
-            equity += t.pnl
+        for settled in settlements_by_day(trades):
+            equity += math.fsum(trade.pnl for trade in settled)
             curve.append(round(equity, 2))
         return curve
 
@@ -265,8 +268,8 @@ class BacktestEngine:
 
         # Annualized return: what the total return would be per year
         # if the strategy ran at the same rate continuously
-        first_entry = _parse_date(trades[0].entry_date)
-        last_exit = _parse_date(trades[-1].exit_date)
+        first_entry = _parse_date(min(t.entry_date for t in trades))
+        last_exit = _parse_date(max(t.exit_date for t in trades))
         calendar_days = (last_exit - first_entry).days
         years = max(calendar_days / 365.25, 0.01)
         annualized = (1 + total_return_pct) ** (1 / years) - 1
