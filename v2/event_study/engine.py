@@ -178,7 +178,7 @@ def _compute_ticker_events(
     # Only use dates where BOTH stock and SPY have closing prices.
     stock_closes = {p.time[:10]: p.close for p in stock_prices if price_start <= p.time[:10] <= price_end}
     trading_days = sorted(set(stock_closes) & set(spy_closes))
-    if len(trading_days) < _MIN_ESTIMATION_DAYS + _MAX_EVENT_WINDOW:
+    if len(trading_days) < 2:
         return []
 
     # Convert aligned closes to numpy arrays in date order
@@ -240,9 +240,9 @@ def _process_event(
     # Estimation window: [-250, -11] trading days relative to event.
     # The 10-day buffer (-11 instead of -1) prevents pre-announcement
     # drift / leakage from contaminating the alpha/beta estimates.
-    est_start = event_idx + _ESTIMATION_START
+    est_start = max(0, event_idx + _ESTIMATION_START)
     est_end = event_idx + _ESTIMATION_END
-    if est_start < 0 or est_end < 0:
+    if est_end < est_start:
         return None
 
     stock_est = stock_returns[est_start : est_end + 1]

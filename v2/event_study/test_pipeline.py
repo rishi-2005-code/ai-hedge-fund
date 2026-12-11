@@ -113,3 +113,18 @@ def test_repeated_symbols_and_filings_do_not_reweight_the_sample(accession):
     assert [e.source_type for e in result.events] == ["8-K", "10-Q"]
     assert client.filing_calls == ["TEST"]
     assert [a.n_events for a in result.aggregates] == [1, 1]
+
+
+@pytest.mark.parametrize(("count", "n_obs"), [(211, None), (212, 200), (225, 213), (300, 240)])
+def test_partial_estimation_history_obeys_sample_minimum_and_buffer(count, n_obs):
+    bars = prices(count=count)
+    day = date.fromisoformat(bars[-1].time)
+    client = StudyData({"TEST": [filing(day)]}, {"TEST": bars, "SPY": bars})
+    result = compute_car(["TEST"], client)
+    if n_obs is None:
+        assert result.skipped_tickers == ["TEST"]
+    else:
+        event, = result.events
+        assert event.market_model.n_obs == n_obs
+        assert len(event.daily_ar) == 1
+        assert event.car_0_20 is None
