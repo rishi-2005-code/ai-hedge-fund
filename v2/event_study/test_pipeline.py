@@ -128,3 +128,23 @@ def test_partial_estimation_history_obeys_sample_minimum_and_buffer(count, n_obs
         assert event.market_model.n_obs == n_obs
         assert len(event.daily_ar) == 1
         assert event.car_0_20 is None
+
+
+def test_stock_gaps_do_not_join_nonadjacent_closes_or_shift_event_windows():
+    bars = prices()
+    day = date.fromisoformat(bars[270].time)
+    # Remove one estimation close and the event's third close (day +2).
+    stock = [bar for i, bar in enumerate(bars) if i not in {100, 272}]
+    client = StudyData({"TEST": [filing(day)]}, {"TEST": stock, "SPY": bars})
+    event, = compute_car(["TEST"], client).events
+    assert event.market_model.n_obs == 238
+    assert len(event.daily_ar) == 2
+    assert event.car_0_1 == pytest.approx(0, abs=1e-10)
+    assert event.car_0_5 is None
+
+
+def test_missing_stock_price_on_the_event_session_does_not_move_day_zero():
+    bars = prices()
+    day = date.fromisoformat(bars[270].time)
+    client = StudyData({"TEST": [filing(day)]}, {"TEST": bars[:270] + bars[271:], "SPY": bars})
+    assert compute_car(["TEST"], client).skipped_tickers == ["TEST"]

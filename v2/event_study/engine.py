@@ -175,14 +175,15 @@ def _compute_ticker_events(
         return []
 
     # Step 4: Build aligned return series.
-    # Only use dates where BOTH stock and SPY have closing prices.
+    # The benchmark defines sessions. Keep stock gaps on that calendar so a
+    # multi-session price change cannot be labeled as a one-session return.
     stock_closes = {p.time[:10]: p.close for p in stock_prices if price_start <= p.time[:10] <= price_end}
-    trading_days = sorted(set(stock_closes) & set(spy_closes))
+    trading_days = sorted(d for d in spy_closes if price_start <= d <= price_end)
     if len(trading_days) < 2:
         return []
 
     # Convert aligned closes to numpy arrays in date order
-    stock_close_arr = np.array([stock_closes[d] for d in trading_days])
+    stock_close_arr = np.array([stock_closes.get(d, np.nan) for d in trading_days])
     spy_close_arr = np.array([spy_closes[d] for d in trading_days])
 
     # Simple daily returns: r_t = (P_t - P_{t-1}) / P_{t-1}
@@ -247,6 +248,8 @@ def _process_event(
 
     stock_est = stock_returns[est_start : est_end + 1]
     spy_est = spy_returns[est_start : est_end + 1]
+    paired = np.isfinite(stock_est) & np.isfinite(spy_est)
+    stock_est, spy_est = stock_est[paired], spy_est[paired]
     if len(stock_est) < _MIN_ESTIMATION_DAYS:
         return None
 
@@ -259,6 +262,14 @@ def _process_event(
     evt_end = min(event_idx + _MAX_EVENT_WINDOW, len(stock_returns) - 1)
     stock_evt = stock_returns[evt_start : evt_end + 1]
     spy_evt = spy_returns[evt_start : evt_end + 1]
+
+    # A cumulative path is observable only through its first missing session.
+    missing = np.flatnonzero(~np.isfinite(stock_evt) | ~np.isfinite(spy_evt))
+    if missing.size:
+        stop = int(missing[0])
+        if stop == 0:
+            return None
+        stock_evt, spy_evt = stock_evt[:stop], spy_evt[:stop]
 
     # Abnormal returns: what the stock did minus what the market model predicted
     daily_ar = compute_abnormal_returns(stock_evt, spy_evt, model.alpha, model.beta)
