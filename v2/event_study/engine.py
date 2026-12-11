@@ -112,15 +112,12 @@ def compute_car(
     for ticker in tickers:
         events = _compute_ticker_events(
             ticker, data_client, spy_closes, earnings_limit=earnings_limit,
+            require_eps_surprise=require_eps_surprise,
         )
         if events:
             all_events.extend(events)
         else:
             skipped.append(ticker)
-
-    # Drop events without EPS surprise labels if requested
-    if require_eps_surprise:
-        all_events = [e for e in all_events if e.eps_surprise is not None]
 
     # Cross-sectional aggregation: mean CAR, t-test, bootstrap CI, by source_type
     aggregates = _aggregate(all_events, n_bootstrap, rng_seed)
@@ -140,6 +137,7 @@ def _compute_ticker_events(
     spy_closes: dict[str, float],
     *,
     earnings_limit: int = 12,
+    require_eps_surprise: bool = False,
 ) -> list[EventCAR]:
     """Compute CARs for all valid earnings events of a single ticker.
 
@@ -157,6 +155,8 @@ def _compute_ticker_events(
 
     # Step 2: Drop retrospective rows (e.g., Q4 data parsed from a Q1 8-K)
     records = _filter_retrospective(records)
+    if require_eps_surprise:
+        records = [r for r in records if r.quarterly and r.quarterly.eps_surprise in {"BEAT", "MISS", "MEET"}]
     if not records:
         return []
 
@@ -367,7 +367,7 @@ def _parse_date(s: str) -> date:
 
 
 def _filter_retrospective(records: list[EarningsRecord]) -> list[EarningsRecord]:
-    """Drop records where filing_date is >45 days after report_period.
+    """Keep dated filings published 0 to 44 days after the report period.
 
     The ER extractor sometimes parses prior-period comparison data from
     a current 8-K, producing rows that look like a real Q4 event but are
@@ -378,9 +378,11 @@ def _filter_retrospective(records: list[EarningsRecord]) -> list[EarningsRecord]
     """
     kept: list[EarningsRecord] = []
     for r in records:
+        if not r.filing_date:
+            continue
         filing = _parse_date(r.filing_date)
         report = _parse_date(r.report_period)
-        if (filing - report).days < _RETROSPECTIVE_CUTOFF_DAYS:
+        if 0 <= (filing - report).days < _RETROSPECTIVE_CUTOFF_DAYS:
             kept.append(r)
         else:
             logger.debug(
