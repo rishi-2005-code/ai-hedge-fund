@@ -84,14 +84,18 @@ def print_header(metrics, equity: float):
     """Print the portfolio summary dashboard."""
     m = metrics
     ret_color = GREEN if m.total_return_pct >= 0 else RED
-    sharpe_color = GREEN if m.sharpe_ratio > 1.0 else YELLOW if m.sharpe_ratio > 0 else RED
+    sharpe = "n/a"
+    sharpe_color = DIM
+    if m.sharpe_ratio is not None:
+        sharpe = f"{m.sharpe_ratio:.2f}"
+        sharpe_color = GREEN if m.sharpe_ratio > 1 else YELLOW if m.sharpe_ratio > 0 else RED
 
     print(f"  {BOLD}PEAD Backtest — Long BEATs, Short MISSes, {HOLDING_DAYS}-day hold{RESET}")
     print(f"  {DIM}{'─' * 70}{RESET}")
     print(
         f"  Portfolio: {CYAN}${equity:>12,.2f}{RESET}"
         f"    Return: {ret_color}{m.total_return_pct:>+7.2%}{RESET}"
-        f"    Sharpe: {sharpe_color}{m.sharpe_ratio:>5.2f}{RESET}"
+        f"    Trade Sharpe: {sharpe_color}{sharpe:>5}{RESET}"
         f"    Max DD: {RED}{m.max_drawdown_pct:>6.2%}{RESET}"
     )
     print(

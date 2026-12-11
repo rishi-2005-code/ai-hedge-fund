@@ -30,8 +30,8 @@ class PerformanceMetrics(BaseModel):
     """Summary stats for a set of trades."""
 
     total_return_pct: float
-    annualized_return_pct: float
-    sharpe_ratio: float
+    annualized_return_pct: float | None
+    sharpe_ratio: float | None
     max_drawdown_pct: float
     win_rate: float                   # fraction of trades with positive return
     n_trades: int

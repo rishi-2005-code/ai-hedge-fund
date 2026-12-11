@@ -211,7 +211,8 @@ def test_pead_alpha_live(fd):
     )
     assert len(result.trades) > 0
     assert result.metrics is not None
-    assert math.isfinite(result.metrics.sharpe_ratio)
+    if result.metrics.sharpe_ratio is not None:
+        assert math.isfinite(result.metrics.sharpe_ratio)
     assert math.isfinite(result.metrics.total_return_pct)
 
 
@@ -313,3 +314,27 @@ def test_round_trip_fees_use_each_fills_notional(signal, net_pnl):
 def test_invalid_fee_rate(fee):
     with pytest.raises(ValueError, match="fee_bps"):
         BacktestEngine(fee_bps=fee)
+
+
+@pytest.mark.parametrize(("exit_price", "expected_total", "expected_annualized"), [
+    (200, -1, -1), (250, -1.5, None),
+])
+def test_large_short_loss_preserves_results(exit_price, expected_total, expected_annualized):
+    prices = _make_prices(100, 3, daily_change=0)
+    prices[2].close = exit_price
+    result = BacktestEngine(capital=100, per_trade=100).run_alpha(
+        FixedAlpha(-1), ["TEST"], MockFDClient(prices), prices[0].time, prices[0].time,
+        holding_days=1,
+    )
+    assert result.metrics.total_return_pct == expected_total
+    assert result.metrics.annualized_return_pct == expected_annualized
+    assert result.metrics.sharpe_ratio is None
+
+
+def test_identical_trade_returns_have_no_sample_sharpe():
+    prices = _make_prices(100, 3)
+    result = BacktestEngine().run_alpha(
+        FixedAlpha(), ["ONE", "TWO"], MockFDClient(prices), prices[0].time, prices[0].time,
+        holding_days=1,
+    )
+    assert result.metrics.sharpe_ratio is None

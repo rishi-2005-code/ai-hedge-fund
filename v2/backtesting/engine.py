@@ -276,16 +276,22 @@ class BacktestEngine:
         first_entry = _parse_date(min(t.entry_date for t in trades))
         last_exit = _parse_date(max(t.exit_date for t in trades))
         calendar_days = (last_exit - first_entry).days
-        years = max(calendar_days / 365.25, 0.01)
-        annualized = (1 + total_return_pct) ** (1 / years) - 1
+        years = calendar_days / 365.25
+        annualized = None
+        if final_equity >= 0 and years > 0:
+            try:
+                annualized = round((final_equity / self._capital) ** (1 / years) - 1, 6)
+            except OverflowError:
+                pass  # The annualized value exceeds the floating-point range.
 
         # Sharpe ratio: average return divided by volatility, scaled to
         # annual terms. Higher = better risk-adjusted performance.
         arr = np.array(returns)
         avg = float(arr.mean())
-        std = float(arr.std(ddof=1)) if n > 1 else 1.0
-        trades_per_year = n / years if years > 0 else n
-        sharpe = (avg / std) * np.sqrt(trades_per_year) if std > 0 else 0.0
+        sharpe = None
+        if n > 1 and years > 0 and min(returns) != max(returns):
+            std = float(arr.std(ddof=1))
+            sharpe = round((avg / std) * math.sqrt(n / years), 4)
 
         # Max drawdown: walk the equity curve tracking the peak. Whenever
         # the value drops below the peak, measure how far it fell. The
@@ -304,8 +310,8 @@ class BacktestEngine:
 
         return PerformanceMetrics(
             total_return_pct=round(total_return_pct, 6),
-            annualized_return_pct=round(annualized, 6),
-            sharpe_ratio=round(sharpe, 4),
+            annualized_return_pct=annualized,
+            sharpe_ratio=sharpe,
             max_drawdown_pct=round(max_dd, 6),
             win_rate=round(wins / n, 4) if n > 0 else 0.0,
             n_trades=n,

@@ -131,11 +131,15 @@ def _stats_panel(metrics, equity: float, n_total: int, shown: int) -> Panel:
 
     m = metrics
     ret_style = "green" if m.total_return_pct >= 0 else "red"
-    sharpe_style = "green" if m.sharpe_ratio > 1 else "yellow" if m.sharpe_ratio > 0 else "red"
+    sharpe_style = "dim"
+    sharpe = "n/a"
+    if m.sharpe_ratio is not None:
+        sharpe = f"{m.sharpe_ratio:.2f}"
+        sharpe_style = "green" if m.sharpe_ratio > 1 else "yellow" if m.sharpe_ratio > 0 else "red"
     grid.add_row(
         cell("PORTFOLIO", f"${equity:,.0f}", "white"),
         cell("RETURN", f"{m.total_return_pct:+.2%}", ret_style),
-        cell("SHARPE", f"{m.sharpe_ratio:.2f}", sharpe_style),
+        cell("TRADE SHARPE", sharpe, sharpe_style),
         cell("MAX DD", f"{m.max_drawdown_pct:.2%}", "red"),
         cell("WIN RATE", f"{m.win_rate:.0%}", "cyan"),
         cell("TRADES", f"{shown}/{n_total}  ({m.n_long}L·{m.n_short}S)", "white"),
@@ -268,7 +272,8 @@ def main() -> None:
             " · every entry keyed to an SEC filing date — no lookahead",
             style="dim",
         )
-        footer.append(f" · Sharpe {m.sharpe_ratio:.2f}", style="bold white")
+        if m.sharpe_ratio is not None:
+            footer.append(f" · Trade Sharpe {m.sharpe_ratio:.2f}", style="bold white")
         live.update(_frame(engine, shown, len(trades), curve_width, footer=footer))
 
 

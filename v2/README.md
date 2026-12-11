@@ -54,6 +54,11 @@ Set `fee_bps` on `BacktestEngine` or pass `--fee-bps 10` to
 `python -m v2.demo.backtest` to charge 0.10% of traded value per fill.
 Fees default to zero. Each trade reports total fees, net P&L, and net return.
 
+The trade Sharpe uses the sample dispersion of trade returns and the observed
+trade frequency. It is unavailable for a single trade or identical returns.
+Annualized return uses the time from the first entry to the final exit and
+is unavailable for negative ending equity or an unrepresentable result.
+
 ## Architecture
 
 ```
