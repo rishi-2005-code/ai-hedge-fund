@@ -14,6 +14,10 @@ from __future__ import annotations
 from pydantic import BaseModel, Field
 
 
+CAR_WINDOWS = ((0, 1), (0, 5), (0, 20))
+CAR_FIELDS = {f"[{start},+{end}]": f"car_{start}_{end}" for start, end in CAR_WINDOWS}
+
+
 class MarketModelFit(BaseModel):
     """OLS regression result: R_stock = alpha + beta * R_market.
 

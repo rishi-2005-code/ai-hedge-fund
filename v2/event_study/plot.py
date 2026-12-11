@@ -17,7 +17,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
 
-from v2.event_study.models import EventStudyResult
+from v2.event_study.models import CAR_FIELDS, EventStudyResult
 
 
 def plot_car_by_source(result: EventStudyResult) -> Figure:
@@ -40,7 +40,9 @@ def plot_car_by_source(result: EventStudyResult) -> Figure:
         return fig
 
     # Collect all unique window labels and source types
-    window_labels = sorted({w.window for a in aggregates for w in a.windows})
+    observed = {w.window for a in aggregates for w in a.windows}
+    window_labels = [label for label in CAR_FIELDS if label in observed]
+    window_labels.extend(sorted(observed.difference(CAR_FIELDS)))
     source_types = [a.source_type for a in aggregates]
     x = np.arange(len(window_labels))
     width = 0.8 / len(source_types)  # bar width to fit all groups side by side
@@ -48,28 +50,24 @@ def plot_car_by_source(result: EventStudyResult) -> Figure:
     for i, agg in enumerate(aggregates):
         window_map = {w.window: w for w in agg.windows}
 
-        # Build arrays for bar heights and asymmetric error bars
-        means = []
-        errors_lo = []  # distance from mean to lower CI bound
-        errors_hi = []  # distance from mean to upper CI bound
-        for wl in window_labels:
-            w = window_map.get(wl)
-            if w:
-                means.append(w.mean_car * 100)  # convert to %
-                errors_lo.append((w.mean_car - w.ci.lower) * 100)
-                errors_hi.append((w.ci.upper - w.mean_car) * 100)
-            else:
-                means.append(0)
-                errors_lo.append(0)
-                errors_hi.append(0)
-
-        # Offset each source_type's bars so they don't overlap
         offset = (i - len(source_types) / 2 + 0.5) * width
-        ax.bar(
-            x + offset, means, width,
-            yerr=[errors_lo, errors_hi], capsize=3,
-            label=agg.source_type,
-        )
+        positions = []
+        means = []
+        lower = []
+        upper = []
+        for index, label in enumerate(window_labels):
+            if label in window_map:
+                stat = window_map[label]
+                positions.append(index + offset)
+                means.append(stat.mean_car * 100)
+                lower.append(stat.ci.lower * 100)
+                upper.append(stat.ci.upper * 100)
+
+        ax.bar(positions, means, width, label=agg.source_type)
+        # Draw the actual interval even when a percentile CI excludes its mean.
+        lo, hi = np.array(lower), np.array(upper)
+        ax.errorbar(positions, (lo + hi) / 2, yerr=(hi - lo) / 2,
+                    fmt="none", ecolor="black", capsize=3)
 
     ax.set_xticks(x)
     ax.set_xticklabels(window_labels)
@@ -92,9 +90,9 @@ def plot_car_distribution(
     A tight distribution around a non-zero mean = consistent signal.
     A wide distribution = high variance, even if mean is significant.
     """
-    # Map window labels to EventCAR attribute names
-    car_attr = {"[0,+1]": "car_0_1", "[0,+5]": "car_0_5", "[0,+20]": "car_0_20"}
-    attr = car_attr.get(window, "car_0_1")
+    if window not in CAR_FIELDS:
+        raise ValueError(f"Unknown CAR window {window!r}. Choose from {', '.join(CAR_FIELDS)}")
+    attr = CAR_FIELDS[window]
 
     # Group individual CAR values by source_type
     groups: dict[str, list[float]] = {}

@@ -33,6 +33,8 @@ import numpy as np
 from v2.data.protocol import DataClient
 from v2.data.models import EarningsRecord, Price
 from v2.event_study.models import (
+    CAR_FIELDS,
+    CAR_WINDOWS,
     AggregateResult,
     EventCAR,
     EventStudyResult,
@@ -57,7 +59,6 @@ _ESTIMATION_END = -11              # end of estimation window (10-day buffer avo
 _MIN_ESTIMATION_DAYS = 200         # skip events without enough pre-event price history
 _MAX_EVENT_WINDOW = 20             # widest post-event window (day 0 through day +20)
 _RETROSPECTIVE_CUTOFF_DAYS = 45    # max days between filing_date and report_period
-_CAR_WINDOWS = [(0, 1), (0, 5), (0, 20)]  # the three event windows we compute CARs for
 
 
 # ---------------------------------------------------------------------------
@@ -281,7 +282,7 @@ def _process_event(
     # If not enough post-event days for a window, set that CAR to None.
     n_days = len(daily_ar)
     cars: dict[str, float | None] = {}
-    for start, end in _CAR_WINDOWS:
+    for start, end in CAR_WINDOWS:
         if end < n_days:
             cars[f"car_{start}_{end}"] = sum_car(daily_ar, start, end)
         else:
@@ -335,15 +336,13 @@ def _aggregate(
     for e in events:
         groups[e.source_type].append(e)
 
-    # Map window labels to EventCAR attribute names
-    car_attr = {"[0,+1]": "car_0_1", "[0,+5]": "car_0_5", "[0,+20]": "car_0_20"}
     results: list[AggregateResult] = []
 
     for source_type in sorted(groups):
         group = groups[source_type]
         windows: list[WindowStats] = []
 
-        for window_label, attr in car_attr.items():
+        for window_label, attr in CAR_FIELDS.items():
             # Collect non-null CARs for this window
             values = [getattr(e, attr) for e in group if getattr(e, attr) is not None]
             if len(values) < 2:

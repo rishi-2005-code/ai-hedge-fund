@@ -171,6 +171,29 @@ class TestPlots:
         plt_mod = __import__("matplotlib.pyplot", fromlist=["close"])
         plt_mod.close(fig)
 
+    def test_sparse_groups_use_observed_bars_and_actual_interval_bounds(self, synthetic_result):
+        import matplotlib.pyplot as plt
+        from v2.event_study.engine import _aggregate
+        from v2.event_study.plot import plot_car_by_source
+
+        groups = _aggregate(synthetic_result.events, 50, 42)
+        groups[0].windows = groups[0].windows[:1]
+        groups[0].windows[0].ci.lower = 0.04
+        groups[0].windows[0].ci.upper = 0.06
+        synthetic_result.aggregates = groups
+        fig = plot_car_by_source(synthetic_result)
+        ax = fig.axes[0]
+        assert [tick.get_text() for tick in ax.get_xticklabels()] == ["[0,+1]", "[0,+5]", "[0,+20]"]
+        assert len(ax.patches) == 4
+        np.testing.assert_allclose(ax.collections[0].get_segments()[0][:, 1], [4, 6])
+        plt.close(fig)
+
+    def test_unknown_histogram_window_cannot_be_mislabeled(self, synthetic_result):
+        from v2.event_study.plot import plot_car_distribution
+
+        with pytest.raises(ValueError, match="Unknown CAR window"):
+            plot_car_distribution(synthetic_result, "[0,+9]")
+
     def test_plot_car_distribution(self, synthetic_result):
         from v2.event_study.plot import plot_car_distribution
 
