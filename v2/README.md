@@ -41,7 +41,52 @@ poetry run pytest v2/
 All API responses cache to disk (`.v2_cache/`, gitignored), so reruns are fast,
 free, and work offline once warmed.
 
-## Backtest timing
+## Portfolio research
+
+Run an offline comparison or use your own daily close prices. Each row represents
+one session shared by all instruments. The CSV starts with a `date` column in
+`YYYY-MM-DD` format and a column per ticker, for example `date,AAPL,MSFT,NVDA`.
+Use consistent, split-adjusted prices in one currency. The default settings
+require at least 66 complete rows. Duplicate sessions and missing or invalid
+closes raise an error. The supplied rows define the calendar.
+
+```bash
+poetry run python -m v2.portfolio --demo --compare
+poetry run python -m v2.portfolio --csv closes.csv --fee-bps 8 --max-position 0.20 --compare
+poetry run python -m v2.portfolio --csv closes.csv --allow-short --max-gross 0.80 --max-vol 0.12 --json > run.json
+```
+
+- **Signals.** Momentum measures the 63-session log return relative to the
+  root sum of squared daily log returns. Mean reversion fades the current
+  close's deviation from the previous 20 closes. The default blend assigns
+  65% to momentum. Set `--momentum-weight` between 0 and 1 to change it.
+- **Sizing.** The strongest eligible absolute score sets the requested gross
+  exposure. Each symbol receives a share proportional to signed conviction
+  divided by trailing volatility. Zero-volatility names get zero weight.
+  The default long-only policy caps each target at 30%, gross exposure at
+  100%, and projected annualized volatility at 15% using 60 trailing returns.
+  Limits apply at rebalancing. Holdings drift between fills and realized
+  volatility can exceed the historical estimate.
+- **Timing.** Every five sessions the simulator sets targets at the close
+  and fills them at the next close. Fractional positions use equity after
+  fees, charged at five basis points per unit of traded value by default.
+  Positions are marked daily and remain open on the last date. Cash interest,
+  short borrow costs and slippage are omitted.
+- **Comparison.** The benchmark buys equal amounts at the first evaluation
+  close and holds without fees. The strategy starts in cash. All variants
+  use the same warmup. Sharpe and Sortino use daily returns, 252 sessions
+  per year and a zero risk-free rate. Maximum drawdown is a positive loss fraction.
+- **Audit.** JSON includes the configuration, daily balances, per-analyst
+  reasoning, requested and constrained weights, fill dates, turnover in
+  currency units and fees. The demo uses synthetic data with seed 42.
+
+For custom analysts, pass dated `Signal` objects, model weights, an aligned
+daily return DataFrame with ISO date strings, and `RiskLimits` to
+`v2.portfolio.optimizer.allocate`. Each analyst supplies one signal per
+ticker. Explicit abstentions are excluded from the weighted mean. A neutral
+vote contributes zero and retains its weight.
+
+## Single-analyst backtest timing
 
 The date range selects signal dates. The engine fills an end-of-day signal at
 the next available trading session's close, then exits after the configured
@@ -86,15 +131,15 @@ Data (point-in-time) → Alpha models → Portfolio → Risk → Execution → L
 | Module | What | Status |
 |--------|------|--------|
 | `data/` | `DataClient` protocol, Financial Datasets client, disk cache | ✅ |
-| `signals/` | `AlphaModel`/`QuantModel` interface, PEAD, `LLMAgent`, Buffett | ✅ |
+| `signals/` | `AlphaModel`/`QuantModel` interface, PEAD, momentum, mean reversion, `LLMAgent`, Buffett | ✅ |
 | `llm/` | LLM provider protocol, Anthropic client, prompt cache | ✅ |
 | `features/` | Point-in-time fundamentals snapshot (more features planned) | ◐ |
 | `backtesting/` | Backtest engine over an alpha model's views | ✅ |
 | `event_study/` | Market-model abnormal returns (CARs) | ✅ |
 | `demo/` | Presentation showcases over the real engine | ✅ |
 | `validation/` | Combinatorial purged CV (CPCV), backtest-overfitting prob (PBO) | ⬜ |
-| `portfolio/` | View blending → target weights | ⬜ |
-| `risk/` | Hard caps, position sizing, drawdown controls | ⬜ |
+| `portfolio/` | Signal blending, inverse-volatility targets and daily simulation | ✅ |
+| `risk/` | Position, gross exposure and projected volatility limits | ◐ |
 | `pipeline/` | `run_cycle` — one code path for backtest/paper/live | ⬜ |
 
 ✅ built · ◐ partial · ⬜ planned

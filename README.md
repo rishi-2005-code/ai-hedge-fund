@@ -44,6 +44,19 @@ This project is for **educational and research purposes only**.
 
 By using this software, you agree to use it solely for learning purposes.
 
+## Offline portfolio research
+
+Run the momentum and mean-reversion analysts on a seeded synthetic market
+after installing the project dependencies. This command works without API
+keys and compares the blend, both standalone analysts and equal-weight buy-and-hold.
+
+```bash
+poetry run python -m v2.portfolio --demo --compare
+```
+
+See the [portfolio guide](v2/README.md#portfolio-research) for local CSV input,
+position limits, transaction costs and JSON decision logs.
+
 ## Table of Contents
 - [How to Install](#how-to-install)
 - [How to Run](#how-to-run)
@@ -60,7 +73,7 @@ Before you can run the AI Hedge Fund, you'll need to install it and set up your 
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/rishi/ai-hedge-fund.git
+git clone https://github.com/rishi-2005-code/ai-hedge-fund.git
 cd ai-hedge-fund
 ```
 

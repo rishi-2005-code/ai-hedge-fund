@@ -41,8 +41,8 @@ the engine. Two flavors:
 |-------|--------|
 | Post-Earnings Announcement Drift (PEAD) | ✅ |
 | Market-regime detection (HMM / regime-switching) | ⬜ |
-| Momentum | ⬜ |
-| Mean reversion | ⬜ |
+| Momentum | ✅ |
+| Mean reversion | ✅ |
 | Value / quality factors | ⬜ |
 | Statistical arbitrage | ⬜ |
 | *Your model here* | ⬜ |
@@ -64,7 +64,7 @@ can be backtested and combined — is a great first contribution:
 | Item | Status |
 |------|--------|
 | Strategy — bundle analysts + a portfolio policy + capital slice (a "pod") | ⬜ |
-| Portfolio construction — blend analyst views → target weights | ⬜ |
+| Portfolio construction — blend analyst views → target weights | ✅ |
 | Multi-strategy fund — many pods running at once, netted into one book | ⬜ |
 | Allocator (CIO) — pluggable capital allocation across strategies | ⬜ |
 | ↳ Static (human-set dial) | ⬜ |
@@ -76,7 +76,7 @@ can be backtested and combined — is a great first contribution:
 
 | Item | Status |
 |------|--------|
-| Risk model — hard caps (pod-level budgets + fund-level limits) | ⬜ |
+| Risk model — hard caps (pod-level budgets + fund-level limits) | 🚧 Portfolio targets support position, gross and volatility caps |
 | Broker protocol — pluggable, mirrors the `DataClient` pattern | ⬜ |
 | ↳ Simulated broker (backtest) | ⬜ |
 | ↳ Paper broker | ⬜ |
